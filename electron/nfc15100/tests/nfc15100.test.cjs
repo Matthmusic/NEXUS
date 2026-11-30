@@ -193,6 +193,23 @@ test('tolerance 5 % refusee pour une pose exclue', () => {
   assert.ok(rep.avertissements.some((a) => a.includes('Tolerance de 5 % refusee')))
 })
 
+test('tolerance 5 % refusee si seule la methode est donnee et qu\'elle couvre une pose exclue', () => {
+  // E tri : Iz 60 / 80 / 100 ; In 82 A -> 16 mm² passerait avec la tolerance (84 A), pas sans
+  const p = { ...base, courant_emploi_a: 75, protection: { type: 'disjoncteur', calibre_a: 82 }, tolerance_5pct: true }
+  const parMethode = calc(iz.sectionMinimale, { ...p, methode: 'E' })
+  const parPose = calc(iz.sectionMinimale, { ...p, mode_pose: 31, type_cable: 'multiconducteur' })
+  assert.equal(parMethode.r.section_phase_mm2, 25)
+  assert.equal(parMethode.r.section_phase_mm2, parPose.r.section_phase_mm2)
+  assert.ok(parMethode.rep.avertissements.some((a) => a.includes('mode de pose non precise')))
+})
+
+test('tolerance 5 % appliquee si seule la methode est donnee et qu\'aucune de ses poses n\'est exclue', () => {
+  // B2 tri : Iz 45 / 65 ; In 67 A -> 16 mm² passe grace a la tolerance (68,25 A)
+  const { r, rep } = calc(iz.sectionMinimale, { ...base, courant_emploi_a: 60, protection: { type: 'disjoncteur', calibre_a: 67 }, methode: 'B2', tolerance_5pct: true })
+  assert.equal(r.section_phase_mm2, 16)
+  assert.ok(rep.calcul.some((e) => e.includes('Tolerance de 5 % appliquee')))
+})
+
 test('neutre : reduction refusee si les conditions ne sont pas confirmees', () => {
   const d = installer().store.charger()
   const t = new Trace(d)

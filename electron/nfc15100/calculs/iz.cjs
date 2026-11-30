@@ -359,9 +359,16 @@ function sectionMinimale(d, p, trace) {
   const tol = particulier(d, 'tolerance_iz')
   let tolerance = 1
   if (p.tolerance_5pct) {
-    const pose = Number(p.mode_pose)
-    if (tol.poses_exclues.includes(pose)) {
-      trace.avertir(`Tolerance de 5 % refusee : non admise pour le mode de pose ${pose}.`)
+    const poseConnue = p.mode_pose !== undefined && p.mode_pose !== null
+    // Sans numero de pose, on ne peut pas savoir si la pose est exclue : la tolerance est refusee
+    // des qu'une pose de la methode l'est (cote defavorable).
+    const exclues = poseConnue
+      ? tol.poses_exclues.filter((n) => n === Number(p.mode_pose))
+      : ctx.methode.modes_pose.filter((n) => tol.poses_exclues.includes(n))
+    if (exclues.length) {
+      trace.avertir(poseConnue
+        ? `Tolerance de 5 % refusee : non admise pour le mode de pose ${exclues[0]}.`
+        : `Tolerance de 5 % refusee : mode de pose non precise et la methode ${ctx.methode.methode} couvre des poses ou elle n'est pas admise (${exclues.join(', ')}). Preciser mode_pose.`)
     } else {
       tolerance = 1 + tol.tolerance_pct / 100
       trace.utilise({ ...d.facteurs_particuliers, ...tol, tableau: 'tolerance Iz' }, tol, 'tolerance 5 %')
