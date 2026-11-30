@@ -53,6 +53,19 @@ node scripts/nfc15100/publier.cjs "Z:\F - UTILITAIRES\NEXUS\nfc15100" 2024.2 --a
 
 Sans dossier `nfc15100`, les outils répondent simplement que le module n'est pas installé ; le reste de NEXUS fonctionne normalement.
 
+## Module cellules HTA Schneider (outils `nexus_hta_*`)
+
+Référence C.E.A en lecture seule pour concevoir et dessiner les tableaux HTA secondaires Schneider (SM6-24, SM AirSeT, RM6, RM AirSeT). Ce module ne contient pas de prix et ne touche pas à `prices.json`.
+
+| Outil | Rôle |
+|---|---|
+| `nexus_hta_gammes` | Comparaison des gammes (isolement, coupure, JdB, usage, statut SF6 / F-gas, pages du catalogue) et règles de choix (poste Enedis C13-100, comptage BT ou HTA, postes privés C13-200, fusibles ou disjoncteur) |
+| `nexus_hta_unites` | Unités fonctionnelles par gamme : fonction, composition, largeur, préfixe du bloc, points à vérifier, disponibilité. Filtre par gamme, code exact (`QM`, `DM1-A`, `D2S`…) ou recherche libre |
+| `nexus_hta_verrouillages` | Blocs `HTA_VERR_*` et type Schneider correspondant (A1, C4, P5, 50, R1…), par cellule ou par type |
+| `nexus_hta_reference` | Par sujet : dossiers, appareils, interverrouillages, commandes, préfixes RMU, bibliothèque (fichiers, style, cotes, blocs), calques, attributs, relais, normes, points à vérifier |
+
+Les données sont lues dans `<dossier de données>\hta-schneider\cellules.json` (ou `NEXUS_HTA_DIR\cellules.json`), hors de ce dépôt. Elles reprennent le README du dossier `Z:\F - UTILITAIRES\CELLULES HTA SCHNEIDER` : quand il change, mettre à jour `cellules.json` (le serveur le relit tout seul). Sans ce fichier, les outils répondent que le module n'est pas installé.
+
 ## Branchement dans Claude Desktop
 
 ### Automatique (NEXUS 0.1.3 et plus)

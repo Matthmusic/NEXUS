@@ -3,7 +3,7 @@
   "description": "NEXUS - base de prix par references electriques (Electron + React).",
   "author": "Matthieu Maurel",
   "private": true,
-  "version": "0.1.9",
+  "version": "0.1.10",
   "type": "commonjs",
   "main": "electron/main.cjs",
   "build": {
@@ -17,7 +17,7 @@
     "files": [
       "dist/**/*",
       "electron/**/*",
-      "!electron/nfc15100/tests/**",
+      "!electron/**/tests/**",
       "src/assets/cables.json",
       "package.json"
     ],
@@ -57,7 +57,7 @@
     "electron:dev": "concurrently -k \"npm run dev\" \"npm run electron\"",
     "start": "npm run electron",
     "mcp": "node electron/mcp-server.cjs",
-    "test": "node --test \"electron/nfc15100/tests/*.test.cjs\""
+    "test": "node --test \"electron/**/tests/*.test.cjs\""
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

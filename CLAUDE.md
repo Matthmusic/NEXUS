@@ -59,6 +59,10 @@ Reads cable specs from [src/assets/cables.json](src/assets/cables.json) and corr
 
 [electron/nfc15100/](electron/nfc15100/) adds read-only `nexus_nfc_*` tools to the MCP server (`registerNfcTools` is called from `mcp-server.cjs`). Normative data is **not** in this public repo: it is loaded from `<dataDir>/nfc15100/` (override `NEXUS_NFC_DIR`), `actif.json` → `jeux/<version>/manifest.json` + JSON files checked against SHA-256 sums (`donnees.cjs`). Calculations live in `calculs/` and never hardcode normative values; every result goes through `Trace` (`enveloppe.cjs`) so it carries steps, references, warnings and the weakest verification/licence status of the data used. When a value falls between table rows, the less favourable row is used and noted. Tests (`npm test`, `node:test`) use an invented data set only. Data scripts: `scripts/nfc15100/` (`extraire-fiche.cjs` imports the Markdown synthesis sheet, `controler.cjs` runs consistency checks, `publier.cjs` writes the manifest and sets the active set). User docs: MCP.md.
 
+### HTA Schneider module
+
+[electron/hta-schneider/](electron/hta-schneider/) adds read-only `nexus_hta_*` tools to the MCP server (`registerHtaTools` is called from `mcp-server.cjs`): range choice, functional units, key interlocks, synoptic block library, C13-100/C13-200 reminders. No prices, never touches `prices.json`. Data is **not** in this public repo: one file `<dataDir>/hta-schneider/cellules.json` (override `NEXUS_HTA_DIR`), transcribed from the README of `Z:\F - UTILITAIRES\CELLULES HTA SCHNEIDER`, reloaded when its mtime changes. Tests (`npm test`) use an invented data set. User docs: MCP.md.
+
 ### Data Files (dev: `./data/`, packaged: `%APPDATA%/nexus-data/`)
 
 - `prices.json` — Main database (`PriceDatabase` shape: `{ meta, items[] }`)
