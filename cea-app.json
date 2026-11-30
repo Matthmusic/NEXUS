@@ -2,7 +2,7 @@
   "app": {
     "id": "nexus",
     "name": "NEXUS",
-    "version": "0.1.9",
+    "version": "0.1.10",
     "description": {
       "short": "Base de prix par références électriques",
       "long": "NEXUS est une application Windows de gestion d'une base de prix de composants électriques. Elle offre une recherche floue (fuzzy search) sur les références, un calculateur de coût de câbles avec export devis, et un système de verrouillage multi-utilisateur pour l'édition de la base de données."
@@ -48,11 +48,19 @@
   },
   "installation": {
     "type": "installer",
-    "downloadUrl": "https://github.com/Matthmusic/NEXUS/releases/latest/download/NEXUS-0.1.9-Setup.exe",
-    "installCommand": "NEXUS-0.1.9-Setup.exe /SILENT",
+    "downloadUrl": "https://github.com/Matthmusic/NEXUS/releases/latest/download/NEXUS-0.1.10-Setup.exe",
+    "installCommand": "NEXUS-0.1.10-Setup.exe /SILENT",
     "uninstallCommand": "uninstall.exe /SILENT"
   },
   "changelog": {
+    "0.1.10": {
+      "date": "2026-11-30",
+      "changes": [
+        "Claude peut dimensionner les câbles BT selon la NF C 15-100 (section, courant admissible, facteurs de correction, chute de tension, neutre) avec le détail du calcul et les références",
+        "Claude connaît les cellules HTA Schneider (SM6, SM AirSeT, RM6, RM AirSeT) : choix de gamme, unités fonctionnelles, verrouillages, blocs du synoptique",
+        "Les données NF C 15-100 et HTA sont lues dans le dossier de données partagé, sans toucher à la base de prix"
+      ]
+    },
     "0.1.9": {
       "date": "2026-10-29",
       "changes": [
