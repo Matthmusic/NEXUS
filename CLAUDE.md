@@ -55,6 +55,10 @@ Reads cable specs from [src/assets/cables.json](src/assets/cables.json) and corr
 
 [electron/mcp-server.cjs](electron/mcp-server.cjs) is a standalone stdio MCP server (not loaded by the Electron app) that reads the same data dir as the app (`NEXUS_DATA_DIR` > app `config.json` > default). It duplicates the search settings from `App.tsx` and the cable correlation logic from `CableCalculator.tsx`/`cableData.ts` — keep them in sync. Writes are on by default (opt-out with `NEXUS_MCP_ALLOW_WRITE=0`; author defaults to `<windows user> (Claude)`) and go through the same lock file. On startup the packaged app also registers itself in Claude Desktop's `claude_desktop_config.json` (`registerClaudeMcp` in `main.cjs`, only touches `mcpServers.nexus`, opt-out with `mcpAutoRegister: false` in `config.json`). Because Claude Desktop runs the server through `NEXUS.exe`, updates use a pause file (`%LOCALAPPDATA%\nexus-mcp-pause`, written by [electron/installer.nsh](electron/installer.nsh) `customCheckAppRunning` and by `main.cjs` before installing an update; deleted by `customInstall` and at app startup): the server exits and refuses to start while it exists (ignored after 10 min). User docs: [MCP.md](MCP.md).
 
+### HTA Schneider module
+
+[electron/hta-schneider/](electron/hta-schneider/) adds read-only `nexus_hta_*` tools to the MCP server (`registerHtaTools` is called from `mcp-server.cjs`): range choice, functional units, key interlocks, synoptic block library, C13-100/C13-200 reminders. No prices, never touches `prices.json`. Data is **not** in this public repo: one file `<dataDir>/hta-schneider/cellules.json` (override `NEXUS_HTA_DIR`), transcribed from the README of `Z:\F - UTILITAIRES\CELLULES HTA SCHNEIDER`, reloaded when its mtime changes. Tests (`npm test`) use an invented data set. User docs: MCP.md.
+
 ### Data Files (dev: `./data/`, packaged: `%APPDATA%/nexus-data/`)
 
 - `prices.json` — Main database (`PriceDatabase` shape: `{ meta, items[] }`)
