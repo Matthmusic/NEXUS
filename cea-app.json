@@ -2,7 +2,7 @@
   "app": {
     "id": "nexus",
     "name": "NEXUS",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": {
       "short": "Base de prix par références électriques",
       "long": "NEXUS est une application Windows de gestion d'une base de prix de composants électriques. Elle offre une recherche floue (fuzzy search) sur les références, un calculateur de coût de câbles avec export devis, et un système de verrouillage multi-utilisateur pour l'édition de la base de données."
@@ -48,11 +48,18 @@
   },
   "installation": {
     "type": "installer",
-    "downloadUrl": "https://github.com/Matthmusic/NEXUS/releases/latest/download/NEXUS-0.2.0-Setup.exe",
-    "installCommand": "NEXUS-0.2.0-Setup.exe /SILENT",
+    "downloadUrl": "https://github.com/Matthmusic/NEXUS/releases/latest/download/NEXUS-0.3.0-Setup.exe",
+    "installCommand": "NEXUS-0.3.0-Setup.exe /SILENT",
     "uninstallCommand": "uninstall.exe /SILENT"
   },
   "changelog": {
+    "0.3.0": {
+      "date": "2026-12-09",
+      "changes": [
+        "Texte complet de la NF C 15-100-1:2024 accessible à Claude : recherche, lecture d’article, sommaire, définitions et pages scannées (outils nexus_nfc_norme_*)",
+        "L’agent cite l’article et la page, et distingue l’exigence normative des commentaires"
+      ]
+    },
     "0.2.0": {
       "date": "2026-12-09",
       "changes": [

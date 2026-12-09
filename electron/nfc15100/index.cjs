@@ -11,6 +11,7 @@ const { createStore } = require('./donnees.cjs')
 const { Trace } = require('./enveloppe.cjs')
 const iz = require('./calculs/iz.cjs')
 const ct = require('./calculs/chute-tension.cjs')
+const norme = require('./norme/index.cjs')
 
 const Fuse = FuseModule.default || FuseModule
 
@@ -52,7 +53,9 @@ const pose = {
 // ---------------------------------------------------------------------------
 
 function registerNfcTools(server, { getDataDir, log = () => {} }) {
-  const store = createStore(() => process.env.NEXUS_NFC_DIR || path.join(getDataDir(), 'nfc15100'))
+  const nfcDir = () => process.env.NEXUS_NFC_DIR || path.join(getDataDir(), 'nfc15100')
+  const store = createStore(nfcDir)
+  norme.registerNormeTools(server, { getNfcDir: nfcDir, log })
 
   const text = (data) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] })
   const fail = (message) => ({ content: [{ type: 'text', text: message }], isError: true })
@@ -281,7 +284,7 @@ function registerNfcTools(server, { getDataDir, log = () => {} }) {
     }
   })
 
-  return { instructions: INSTRUCTIONS, store }
+  return { instructions: `${INSTRUCTIONS} ${norme.INSTRUCTIONS}`, store }
 }
 
-module.exports = { registerNfcTools, INSTRUCTIONS }
+module.exports = { registerNfcTools, INSTRUCTIONS: `${INSTRUCTIONS} ${norme.INSTRUCTIONS}` }
