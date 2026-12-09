@@ -2,7 +2,7 @@
   "app": {
     "id": "nexus",
     "name": "NEXUS",
-    "version": "0.1.10",
+    "version": "0.2.0",
     "description": {
       "short": "Base de prix par références électriques",
       "long": "NEXUS est une application Windows de gestion d'une base de prix de composants électriques. Elle offre une recherche floue (fuzzy search) sur les références, un calculateur de coût de câbles avec export devis, et un système de verrouillage multi-utilisateur pour l'édition de la base de données."
@@ -48,11 +48,19 @@
   },
   "installation": {
     "type": "installer",
-    "downloadUrl": "https://github.com/Matthmusic/NEXUS/releases/latest/download/NEXUS-0.1.10-Setup.exe",
-    "installCommand": "NEXUS-0.1.10-Setup.exe /SILENT",
+    "downloadUrl": "https://github.com/Matthmusic/NEXUS/releases/latest/download/NEXUS-0.2.0-Setup.exe",
+    "installCommand": "NEXUS-0.2.0-Setup.exe /SILENT",
     "uninstallCommand": "uninstall.exe /SILENT"
   },
   "changelog": {
+    "0.2.0": {
+      "date": "2026-12-09",
+      "changes": [
+        "NEXUS s’inscrit dans Claude Desktop dès l’installation et à chaque mise à jour, sans attendre le premier lancement",
+        "Bouton « Vérifier la connexion » dans la fenêtre Claude : contrôle l’inscription, l’accès à la base et démarre réellement le serveur MCP ; bouton « Réparer » en cas de problème",
+        "Nouvelle image dans l’installeur"
+      ]
+    },
     "0.1.10": {
       "date": "2026-11-30",
       "changes": [
