@@ -53,6 +53,13 @@
     "uninstallCommand": "uninstall.exe /SILENT"
   },
   "changelog": {
+    "0.3.0": {
+      "date": "2026-12-09",
+      "changes": [
+        "Texte complet de la NF C 15-100-1:2024 accessible à Claude : recherche, lecture d’article, sommaire, définitions et pages scannées (outils nexus_nfc_norme_*)",
+        "L’agent cite l’article et la page, et distingue l’exigence normative des commentaires"
+      ]
+    },
     "0.2.0": {
       "date": "2026-12-09",
       "changes": [
