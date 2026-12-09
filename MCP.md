@@ -33,6 +33,20 @@ Outils en lecture seule pour dimensionner les canalisations BT selon la NF C 15-
 | `nexus_nfc_transformateur` | Caractéristiques d'un transformateur HTA/BT |
 | `nexus_nfc_a_propos` | Jeu de données actif, sources, taux de vérification |
 
+### Texte de la norme (outils `nexus_nfc_norme_*`)
+
+Le texte complet de la NF C 15-100-1:2024 (650 pages, Titres 1 à 6 et annexes) est transcrit page par page et indexé article par article. L'agent BT s'en sert pour toutes les questions de règles (protection contre les chocs, DDR, SLT, sectionnement, parafoudres, canalisations, vérifications…).
+
+| Outil | Rôle |
+|---|---|
+| `nexus_nfc_norme_chercher` | Recherche plein texte classée ; renvoie articles, chemin (Titre > Partie > article), pages et extrait. Option `dans` pour limiter à une partie |
+| `nexus_nfc_norme_article` | Texte d'un article et de ses sous-articles, chemin, tableaux, pages. Accepte `411.3.2`, `52A.4`, `Tableau 41.1`, `Figure 534.9`. `avec_image` joint les scans |
+| `nexus_nfc_norme_sommaire` | Arborescence (Titres, Parties, subdivisions d'un article) |
+| `nexus_nfc_norme_definition` | Définition d'un terme du Titre 2 |
+| `nexus_nfc_norme_page` | Transcription et scan d'une page imprimée (vérification d'une valeur, d'une figure) |
+
+Dans le texte, `[p. N]` marque un changement de page et `> *Commentaire :*` les commentaires (non normatifs).
+
 ### Données
 
 Les valeurs normatives **ne sont pas dans ce dépôt** (dépôt public, tableaux soumis à la licence AFNOR). Elles sont lues dans `<dossier de données>\nfc15100\` (ou `NEXUS_NFC_DIR`) :
@@ -42,7 +56,20 @@ nfc15100\
   actif.json                 jeu utilisé par défaut, ex. { "jeu": "2024.1" }
   jeux\2024.1\manifest.json  sommes SHA-256 de chaque fichier
   jeux\2024.1\*.json         tableaux, facteurs, règles
+  norme\actif.json           édition du texte utilisée, ex. { "edition": "2024" }
+  norme\2024\transcription\pXXXX.md   une page transcrite par fichier (numéro de page imprimé)
+  norme\2024\scans\pXXXX.jpg          scan de la page
+  norme\2024\index.json      index construit (articles, définitions, tableaux, figures)
+  norme\2024\rapport.json    contrôle : pages manquantes, doublons, articles orphelins
 ```
+
+Après correction d'une page transcrite, reconstruire l'index :
+
+```bash
+node scripts/nfc15100/indexer-norme.cjs "Z:\F - UTILITAIRES\NEXUS\nfc15100\norme\2024"
+```
+
+(`--scans <dossier des JPG>` copie les scans, page imprimée = numéro du fichier − 2 ; `--actif` désigne l'édition.)
 
 Un jeu publié est figé : un fichier modifié à la main est refusé par le serveur. Pour corriger, copier le jeu sous un nouveau nom (`2024.2`), corriger, puis :
 
