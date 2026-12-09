@@ -75,6 +75,34 @@ function estDescendant(id, anc) {
   return false
 }
 
+/**
+ * Les numeros de paragraphe sans titre sont parfois transcrits en gras plutot qu'en titre :
+ *   "**131.6.1** Les personnes..."      -> "#### 131.6.1" + texte
+ *   "**213.3**" puis "**Terme**"        -> "### 213.3 Terme" (definitions du Titre 2)
+ * Seuls les numeros a 3 chiffres ou a plusieurs niveaux sont pris (evite "**1**" dans une liste).
+ */
+function numerosEnGras(lignes) {
+  const out = []
+  for (let i = 0; i < lignes.length; i += 1) {
+    const m = lignes[i].match(/^\*\*(\d{1,3}[A-Z]?(?:\.\d+[a-z]?)*)\.?\*\*\s*(.*)$/)
+    if (!m || !(m[1].includes('.') || /^\d{3}$/.test(m[1]))) { out.push(lignes[i]); continue }
+    const id = m[1]
+    const reste = m[2].trim()
+    if (reste) {
+      out.push(`#### ${id}`, '', reste)
+      continue
+    }
+    const suivante = lignes[i + 1] && lignes[i + 1].match(/^\*\*([^*]+)\*\*\s*$/)
+    if (suivante) {
+      out.push(`### ${id} ${suivante[1].trim()}`)
+      i += 1
+    } else {
+      out.push(`#### ${id}`)
+    }
+  }
+  return out
+}
+
 function slug(texte) {
   return normalize(texte).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40)
 }
@@ -92,7 +120,7 @@ function construireIndex(pages, options = {}) {
   const parIdVus = new Map()
 
   for (const p of triees) {
-    const lignes = p.corps.split('\n')
+    const lignes = p.page >= debut ? numerosEnGras(p.corps.split('\n')) : p.corps.split('\n')
     for (const ligne of lignes) {
       const h = p.page >= debut && ligne.match(/^(#{1,6})\s+(.+?)\s*#*\s*$/)
       if (h && /^\W*INSTALLATIONS\s+[ÉE]LECTRIQUES/i.test(h[2])) continue // bandeau de titre de la norme

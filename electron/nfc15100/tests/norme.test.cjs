@@ -12,7 +12,8 @@ const PAGES = {
   p0100: '<!-- page: 100 | source: Page102.jpg | rubrique: Titre 2 -->\n### 231.5 protection complementaire\n\nMesure de protection en plus de la protection principale.',
   p0200: '<!-- page: 200 | source: Page202.jpg | rubrique: Partie 4-41 -->\n# Partie 4-41 : Protection contre les chocs electriques\n\n## 411 Coupure automatique\n\nIntroduction.\n\n### 411.3 Exigences de protection en cas de defaut\n\n#### 411.3.3 Protection complementaire\n\nLes socles de prises de courant sont proteges par un DDR 30 mA.\n\n> *Commentaire :* Exemple non normatif.',
   p0201: '<!-- page: 201 | source: Page203.jpg | rubrique: Partie 4-41 -->\nSuite de 411.3.3 avec les circuits terminaux.\n\n**Tableau 41.1 – Temps de coupure maximaux**\n\n| U | TN |\n|---|---|\n| 230 | 0,4 |\n\n## 412 Double isolation\n\nTexte sur la double isolation.',
-  p0300: '<!-- page: 300 | source: Page302.jpg | rubrique: Partie 5-52 -->\n# Annexe 52A (informative) – Reseaux 400 Hz\n\n## 52A.3 Courants de defaut\n\nTexte de l\'annexe.',
+  p0250: '<!-- page: 250 | source: Page252.jpg | rubrique: Partie 4-41 -->\n**413.1.2** Paragraphe numerote en gras.\n\n**213.3**\n**Bloc autonome**\n**BAES**\nluminaire de secours',
+  p0300:'<!-- page: 300 | source: Page302.jpg | rubrique: Partie 5-52 -->\n# Annexe 52A (informative) – Reseaux 400 Hz\n\n## 52A.3 Courants de defaut\n\nTexte de l\'annexe.',
 }
 
 test('analyserTitre et hierarchie', () => {
@@ -56,6 +57,8 @@ test('index : articles, pages, tableaux, definitions', () => {
   assert.strictEqual(d.idx.definitions[0].terme, 'protection complementaire')
   assert.strictEqual(trouverArticle(d, 'Tableau 41.1').id, '411.3.3')
   assert.strictEqual(d.parId.get('52A.3').parent, '52A')
+  assert.strictEqual(d.parId.get('413.1.2').texte, 'Paragraphe numerote en gras.')
+  assert.strictEqual(d.parId.get('213.3').titre, 'Bloc autonome')
   const tout = texteComplet(d, d.parId.get('411'), 100000).texte
   assert.ok(tout.includes('DDR 30 mA'))
   assert.ok(!tout.includes('double isolation'))
