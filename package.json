@@ -37,7 +37,9 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerSidebar": "electron/installerSidebar.bmp",
+      "uninstallerSidebar": "electron/installerSidebar.bmp"
     },
     "publish": [
       {
