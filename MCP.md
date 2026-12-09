@@ -70,13 +70,17 @@ Les données sont lues dans `<dossier de données>\hta-schneider\cellules.json` 
 
 ### Automatique (NEXUS 0.1.3 et plus)
 
-Rien à faire : au lancement, NEXUS s'inscrit tout seul dans la config de Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`, ou la version Microsoft Store). Il suffit ensuite de **redémarrer Claude Desktop** une fois.
+Rien à faire : NEXUS s'inscrit tout seul dans la config de Claude Desktop (`%APPDATA%\Claude\claude_desktop_config.json`, ou la version Microsoft Store) **à l'installation et à chaque mise à jour**, puis à nouveau à chaque lancement. Il suffit ensuite de **redémarrer Claude Desktop** une fois.
 
 - Seule l'entrée `nexus` est ajoutée ou mise à jour ; les autres serveurs MCP et réglages restent intacts, et une copie `.bak` est faite avant toute modification.
 - Les variables ajoutées à la main dans `env` (ex. `NEXUS_MCP_USER`) sont conservées.
 - Si Claude Desktop n'est pas installé, rien n'est fait.
 - Pendant une mise à jour de NEXUS, le serveur MCP s'arrête tout seul pour laisser l'installeur remplacer les fichiers. Redémarrer Claude Desktop après la mise à jour pour le relancer.
 - Pour désactiver : ajouter `"mcpAutoRegister": false` dans `%APPDATA%\nexus\config.json`.
+
+### Vérifier que ça marche
+
+Dans NEXUS, bouton **Claude** de la barre du haut, puis **Vérifier la connexion**. NEXUS contrôle que Claude Desktop est installé, que l'entrée `nexus` pointe vers ce NEXUS, que la base de prix est accessible, puis démarre réellement le serveur MCP comme le ferait Claude et compte ses outils. La dernière erreur du journal de Claude Desktop (`logs\mcp-server-nexus.log`) est affichée s'il y en a une. En cas de problème, **Réparer** refait l'inscription (même si `mcpAutoRegister` est à `false`) ; quitter ensuite complètement Claude Desktop et le relancer.
 
 ### Manuel — avec NEXUS installé (pas besoin de Node)
 

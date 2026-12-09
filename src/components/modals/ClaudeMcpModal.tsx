@@ -1,5 +1,9 @@
 import { useState } from 'react'
-import { Check, Copy, MessageSquare, Power, RefreshCcw, ShieldCheck, Sparkles } from 'lucide-react'
+import type { JSX } from 'react'
+import {
+  Check, CircleCheck, CircleX, Copy, Info, LoaderCircle, MessageSquare, Power, RefreshCcw,
+  ShieldCheck, Sparkles, Stethoscope, TriangleAlert, Wrench,
+} from 'lucide-react'
 
 export const CLAUDE_INTRO_HIDDEN_KEY = 'nexus-claude-intro-hidden'
 
@@ -11,6 +15,96 @@ const EXAMPLES = [
 interface Props {
   initialHide: boolean
   onClose: (hideNextTime: boolean) => void
+}
+
+const STATUS_STYLE: Record<ClaudeMcpCheck['status'], { color: string; icon: JSX.Element }> = {
+  ok: { color: '#34d399', icon: <CircleCheck size={15} /> },
+  error: { color: '#f87171', icon: <CircleX size={15} /> },
+  warn: { color: '#f59e0b', icon: <TriangleAlert size={15} /> },
+  info: { color: '#8ea1ff', icon: <Info size={15} /> },
+}
+
+// Verification de la chaine NEXUS -> Claude Desktop, avec reparation de l'inscription
+function McpCheckPanel() {
+  const [report, setReport] = useState<ClaudeMcpReport | null>(null)
+  const [busy, setBusy] = useState<'check' | 'repair' | null>(null)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  async function runCheck() {
+    setBusy('check')
+    setMessage(null)
+    try {
+      setReport(await window.api.checkClaudeMcp())
+    } catch (error) {
+      setMessage({ ok: false, text: `Vérification impossible : ${(error as Error).message}` })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  async function repair() {
+    setBusy('repair')
+    setMessage(null)
+    try {
+      const result = await window.api.repairClaudeMcp()
+      setReport(await window.api.checkClaudeMcp())
+      setMessage(result.ok
+        ? { ok: true, text: 'Inscription refaite. Quittez complètement Claude Desktop (clic droit sur l’icône près de l’horloge, puis Quitter) et relancez-le.' }
+        : { ok: false, text: result.error || 'Réparation impossible.' })
+    } catch (error) {
+      setMessage({ ok: false, text: `Réparation impossible : ${(error as Error).message}` })
+    } finally {
+      setBusy(null)
+    }
+  }
+
+  return (
+    <div style={{ padding: '12px 14px', borderRadius: 12, background: 'rgba(12,18,36,0.7)', border: '1px solid #1d2642', display: 'flex', flexDirection: 'column', gap: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
+        <span style={{ color: '#e5e9f4', fontSize: 14, fontWeight: 600 }}>Est-ce que ça marche sur ce poste ?</span>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {report && !report.ok && (
+            <button type="button" className="btn secondary sm" onClick={() => void repair()} disabled={busy !== null}>
+              {busy === 'repair' ? <LoaderCircle size={14} className="spin" /> : <Wrench size={14} />} Réparer
+            </button>
+          )}
+          <button type="button" className="btn ghost sm" onClick={() => void runCheck()} disabled={busy !== null}>
+            {busy === 'check' ? <LoaderCircle size={14} className="spin" /> : <Stethoscope size={14} />}
+            {busy === 'check' ? ' Vérification…' : report ? ' Revérifier' : ' Vérifier la connexion'}
+          </button>
+        </div>
+      </div>
+
+      {report && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+          {report.checks.map((check) => {
+            const style = STATUS_STYLE[check.status]
+            return (
+              <div key={check.id} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
+                <span style={{ color: style.color, marginTop: 1, flexShrink: 0 }}>{style.icon}</span>
+                <div style={{ minWidth: 0 }}>
+                  <div style={{ color: '#e5e9f4', fontSize: 13 }}>{check.label}</div>
+                  {check.detail && (
+                    <div className="hint" style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>{check.detail}</div>
+                  )}
+                  {check.fix && <div style={{ fontSize: 12, color: style.color, marginTop: 2 }}>→ {check.fix}</div>}
+                </div>
+              </div>
+            )
+          })}
+          {report.ok && (
+            <div className="hint" style={{ marginTop: 4 }}>
+              Tout est en ordre. Si les outils NEXUS n’apparaissent pas dans Claude, quittez complètement Claude Desktop et relancez-le.
+            </div>
+          )}
+        </div>
+      )}
+
+      {message && (
+        <div style={{ fontSize: 12, color: message.ok ? '#34d399' : '#f87171' }}>{message.text}</div>
+      )}
+    </div>
+  )
 }
 
 const stepIcon = {
@@ -148,6 +242,8 @@ export default function ClaudeMcpModal({ initialHide, onClose }: Props) {
               </div>
             </div>
           ))}
+
+          <McpCheckPanel />
 
           <div style={{
             display: 'flex',
