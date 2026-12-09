@@ -28,7 +28,23 @@ declare global {
       installUpdate: () => Promise<void>
       getUpdateState: () => Promise<UpdateState>
       onUpdateEvent: (callback: (data: UpdateState) => void) => () => void
+      checkClaudeMcp: () => Promise<ClaudeMcpReport>
+      repairClaudeMcp: () => Promise<{ ok: boolean; updated?: boolean; error?: string }>
     }
+  }
+
+  interface ClaudeMcpCheck {
+    id: string
+    label: string
+    status: 'ok' | 'warn' | 'error' | 'info'
+    detail: string
+    fix?: string
+  }
+
+  interface ClaudeMcpReport {
+    ok: boolean
+    checks: ClaudeMcpCheck[]
+    checkedAt: string
   }
 
   interface AppConfig {

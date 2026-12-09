@@ -3,7 +3,7 @@
   "description": "NEXUS - base de prix par references electriques (Electron + React).",
   "author": "Matthieu Maurel",
   "private": true,
-  "version": "0.1.10",
+  "version": "0.2.0",
   "type": "commonjs",
   "main": "electron/main.cjs",
   "build": {
@@ -37,7 +37,9 @@
       "perMachine": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": "always",
-      "createStartMenuShortcut": true
+      "createStartMenuShortcut": true,
+      "installerSidebar": "electron/installerSidebar.bmp",
+      "uninstallerSidebar": "electron/installerSidebar.bmp"
     },
     "publish": [
       {
