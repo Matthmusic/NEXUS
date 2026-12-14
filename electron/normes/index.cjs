@@ -367,12 +367,16 @@ function registerNormeTools(server, { getDataDir, dossiersForces, log = () => {}
     const q = jetons(a.terme)
     const cible = normalize(a.terme).trim()
     const corpus = a.norme ? [catalogue.charger(a.norme)] : catalogue.cles().map((c) => catalogue.charger(c))
-    const res = corpus.flatMap((d) => d.idx.definitions.map((def) => {
-      const t = normalize(def.terme)
-      const tj = new Set(jetons(def.terme))
+    const score = (terme) => {
+      const t = normalize(terme).replace(/\s*\(.*\)\s*$/, '').trim()
+      const tj = new Set(jetons(terme))
       let s = q.filter((x) => tj.has(x)).length / Math.max(q.length, tj.size)
       if (t === cible) s += 2
       else if (t.includes(cible)) s += 0.5
+      return s
+    }
+    const res = corpus.flatMap((d) => d.idx.definitions.map((def) => {
+      const s = Math.max(score(def.terme), ...(def.synonymes || []).map((x) => score(x) * 0.95))
       return { d, def, s }
     })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, a.limite || 3)
     if (!res.length) return fail(`Aucune definition pour "${a.terme}". Essayer nexus_nfc_norme_chercher.`)
