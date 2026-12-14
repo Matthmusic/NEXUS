@@ -4,8 +4,8 @@ const assert = require('node:assert')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { lirePage, analyserTitre, parentDe, estDescendant, construireIndex } = require('../norme/analyse.cjs')
-const { createNormeStore, chercher, trouverArticle, texteComplet } = require('../norme/index.cjs')
+const { lirePage, analyserTitre, parentDe, estDescendant, construireIndex } = require('../analyse.cjs')
+const { createNormeStore, chercher, trouverArticle, texteComplet } = require('../index.cjs')
 
 const PAGES = {
   p0007: '<!-- page: 7 | source: Page9.jpg | rubrique:  -->\n# Avant-propos\n\nTexte d\'avant-propos.',
@@ -70,4 +70,17 @@ test('recherche plein texte', () => {
   assert.strictEqual(r[0].id, '411.3.3')
   assert.ok(r[0].chemin.startsWith('41 '))
   assert.strictEqual(chercher(d, 'double isolation', { sous: '411' }).length, 0)
+})
+
+test('catalogue multi-normes', () => {
+  const { createCatalogue, cleNorme } = require('../index.cjs')
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), 'nfc-data-'))
+  for (const cle of ['nfc15100', 'nfc13200']) fs.cpSync(path.join(dossierFictif(), 'norme'), path.join(data, cle, 'norme'), { recursive: true })
+  fs.mkdirSync(path.join(data, 'hta-schneider'))
+  const cat = createCatalogue(() => data)
+  assert.deepStrictEqual(cat.cles(), ['nfc13200', 'nfc15100'])
+  assert.strictEqual(cat.charger().cle, 'nfc15100')
+  assert.strictEqual(cat.charger('NF C 13-200').cle, 'nfc13200')
+  assert.strictEqual(cleNorme('13-200'), 'nfc13200')
+  assert.throws(() => cat.charger('NF C 14-100'), /non installee/)
 })

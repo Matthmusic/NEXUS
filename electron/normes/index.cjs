@@ -1,24 +1,27 @@
 /**
- * Texte de la NF C 15-100 pour le serveur MCP : outils nexus_nfc_norme_*.
+ * Texte des normes (NF C 15-100, NF C 13-200...) pour le serveur MCP : outils nexus_nfc_norme_*.
  *
- * Arborescence (dossier de donnees partage, hors depot) :
- *   <dossier nfc15100>/norme/actif.json              { "edition": "2024" }
- *   <dossier nfc15100>/norme/<edition>/index.json    construit par scripts/nfc15100/indexer-norme.cjs
- *   <dossier nfc15100>/norme/<edition>/transcription/pXXXX.md
- *   <dossier nfc15100>/norme/<edition>/scans/pXXXX.jpg
+ * Chaque norme installee est un dossier du dossier de donnees partage (hors depot) qui contient norme/ :
+ *   <dataDir>/<cle>/norme/actif.json              { "edition": "2024" }   (cle : nfc15100, nfc13200...)
+ *   <dataDir>/<cle>/norme/<edition>/index.json    construit par scripts/normes/indexer-norme.cjs
+ *   <dataDir>/<cle>/norme/<edition>/transcription/pXXXX.md
+ *   <dataDir>/<cle>/norme/<edition>/scans/pXXXX.jpg
+ * Les normes sont decouvertes automatiquement : ajouter un dossier suffit.
  */
 const fs = require('fs')
 const path = require('path')
 const { z } = require('zod')
 const { normalize, estDescendant } = require('./analyse.cjs')
 
-const INSTRUCTIONS = 'Texte de la norme NF C 15-100-1:2024 (outils nexus_nfc_norme_*) : pour toute question de regle BT '
-  + '(protection contre les chocs, DDR, schemas de liaison a la terre, locaux et emplacements particuliers, salles d\'eau, '
-  + 'nombre de circuits et de prises, canalisations, sectionnement, verifications...), commencer par nexus_nfc_norme_chercher, '
-  + 'puis lire l\'article avec nexus_nfc_norme_article (et ses parents pour le contexte). Repondre d\'apres le texte renvoye, '
-  + 'citer le numero d\'article et la page, distinguer l\'exigence normative des commentaires (non normatifs). '
+const INSTRUCTIONS = 'Texte des normes NF C 15-100-1:2024 (BT) et NF C 13-200:2018 (installations HTA/HTB) (outils nexus_nfc_norme_*) : '
+  + 'pour toute question de regle (protection contre les chocs, DDR, schemas de liaison a la terre, prises de terre et '
+  + 'interconnexions des masses, postes et locaux de service electrique HT, sectionnement, canalisations, verifications...), '
+  + 'commencer par nexus_nfc_norme_chercher (sans parametre norme il cherche dans toutes les normes ; preciser norme "nfc13200" '
+  + 'pour la haute tension, "nfc15100" pour la basse tension), puis lire l\'article avec nexus_nfc_norme_article en passant la '
+  + 'meme norme (les numeros d\'article existent dans les deux normes). Repondre d\'apres le texte renvoye, citer la norme, '
+  + 'le numero d\'article et la page, distinguer l\'exigence normative des commentaires (non normatifs). '
   + 'Le texte est une transcription : en cas de doute sur une valeur, demander l\'image de la page (avec_image). '
-  + 'Les definitions des termes du Titre 2 : nexus_nfc_norme_definition.'
+  + 'Definitions des termes : nexus_nfc_norme_definition.'
 
 const MOTS_VIDES = new Set(('a au aux avec ce ces dans de des du elle en et est etre il ils la le les leur lui mais '
   + 'ne ni nous on ou par pas pour qu que qui sa se ses son sont sur ta te tes ton un une vos votre cette cet doit doivent '
@@ -86,6 +89,61 @@ function createNormeStore(getNfcDir) {
   }
 
   return { charger, editionActive, racineNorme }
+}
+
+/** Cle canonique a partir de ce que l'agent ecrit : "NF C 13-200", "13200", "nfc13200" -> "nfc13200". */
+function cleNorme(saisie) {
+  const s = normalize(saisie).replace(/[^a-z0-9]/g, '')
+  const m = s.match(/(\d{5})/)
+  return m ? `nfc${m[1]}` : s
+}
+
+/**
+ * Catalogue des normes installees : sous-dossiers du dossier de donnees contenant norme/actif.json.
+ * dossiersForces : { cle: dossier } pour imposer un emplacement (NEXUS_NFC_DIR pour nfc15100).
+ */
+function createCatalogue(getDataDir, dossiersForces = () => ({})) {
+  const stores = new Map()
+
+  function dossiers() {
+    const out = {}
+    const root = getDataDir()
+    if (root && fs.existsSync(root)) {
+      for (const n of fs.readdirSync(root)) {
+        if (fs.existsSync(path.join(root, n, 'norme', 'actif.json'))) out[n] = path.join(root, n)
+      }
+    }
+    for (const [k, v] of Object.entries(dossiersForces())) if (v && fs.existsSync(path.join(v, 'norme', 'actif.json'))) out[k] = v
+    return out
+  }
+
+  function store(cle) {
+    const dir = dossiers()[cle]
+    if (!dir) return null
+    const hit = stores.get(cle)
+    if (hit && hit.dir === dir) return hit.store
+    const s = createNormeStore(() => dir)
+    stores.set(cle, { dir, store: s })
+    return s
+  }
+
+  function cles() {
+    return Object.keys(dossiers()).sort()
+  }
+
+  /** Charge une norme ; sans saisie : NF C 15-100 si installee, sinon la premiere. */
+  function charger(saisie) {
+    const liste = cles()
+    if (!liste.length) throw new Error(`Aucun texte de norme installe dans ${getDataDir()}.`)
+    const cle = saisie ? cleNorme(saisie) : (liste.includes('nfc15100') ? 'nfc15100' : liste[0])
+    const s = store(cle)
+    if (!s) throw new Error(`Norme "${saisie}" non installee. Normes disponibles : ${liste.join(', ')}.`)
+    const d = s.charger()
+    d.cle = cle
+    return d
+  }
+
+  return { charger, cles }
 }
 
 // ---------------------------------------------------------------------------
@@ -192,46 +250,62 @@ function image(d, page) {
 
 // ---------------------------------------------------------------------------
 
-function registerNormeTools(server, { getNfcDir, log = () => {} }) {
-  const store = createNormeStore(getNfcDir)
+function registerNormeTools(server, { getDataDir, dossiersForces, log = () => {} }) {
+  const catalogue = createCatalogue(getDataDir, dossiersForces)
   const ro = { readOnlyHint: true }
   const text = (data, extra = []) => ({ content: [{ type: 'text', text: JSON.stringify(data, null, 2) }, ...extra] })
   const fail = (message) => ({ content: [{ type: 'text', text: message }], isError: true })
   const safe = (fn) => async (args = {}) => {
-    try { return await fn(store.charger(), args) } catch (error) { log('norme', error.message); return fail(error.message || String(error)) }
+    try { return await fn(args) } catch (error) { log('norme', error.message); return fail(error.message || String(error)) }
   }
-  const avis = 'Transcription de la NF C 15-100-1:2024 (usage interne). Les lignes "> *Commentaire :*" ne sont pas normatives. '
+  const avis = 'Transcription de la norme (usage interne). Les lignes "> *Commentaire :*" ne sont pas normatives. '
     + 'En cas de doute sur une valeur, verifier sur l\'image de la page (avec_image).'
+  const nomNorme = (d) => `${d.idx.norme || d.cle}:${d.edition}`
+  const normeParam = z.string().optional().describe('Norme : "nfc15100" (NF C 15-100, BT, par defaut) ou "nfc13200" (NF C 13-200, HTA/HTB). '
+    + 'Accepte aussi "NF C 13-200", "13-200".')
 
   server.registerTool('nexus_nfc_norme_chercher', {
-    title: 'NF C 15-100 : rechercher dans le texte de la norme',
-    description: 'Recherche plein texte dans la NF C 15-100-1:2024 (tous titres, annexes, definitions). Renvoie les articles les plus '
-      + 'pertinents avec leur chemin (Titre > Partie > article), pages et un extrait. Point d\'entree pour toute question de regle : '
-      + 'formuler la requete avec les mots de la norme (ex. "volume 1 salle de bain", "DDR 30 mA prises", "nombre de socles cuisine", '
-      + '"temps de coupure TN 230 V", "section minimale conducteur de protection").',
+    title: 'Normes : rechercher dans le texte',
+    description: 'Recherche plein texte dans les normes installees : NF C 15-100-1:2024 (BT) et NF C 13-200:2018 (installations HT). '
+      + 'Sans "norme", cherche dans toutes. Renvoie les articles les plus pertinents avec la norme, leur chemin (Titre > Partie > article), '
+      + 'pages et un extrait. Point d\'entree pour toute question de regle : formuler la requete avec les mots de la norme '
+      + '(ex. "DDR 30 mA prises", "temps de coupure TN 230 V", "prise de terre poste interconnexion des masses", "local de service electrique acces").',
     inputSchema: {
       requete: z.string().min(2).describe('Mots-cles ou question courte'),
-      dans: z.string().optional().describe('Limiter a un article et ses sous-articles (ex. "41", "411.3", "7-701" ou "70")'),
+      norme: normeParam,
+      dans: z.string().optional().describe('Limiter a un article et ses sous-articles (ex. "41", "411.3") ; necessite norme'),
       limite: z.number().int().min(1).max(30).optional().describe('Nombre de resultats (defaut 10)'),
     },
     annotations: ro,
-  }, safe((d, a) => {
-    const res = chercher(d, a.requete, { limite: a.limite || 10, sous: a.dans || null })
-    return text({ edition: d.edition, requete: a.requete, resultats: res, conseil: res.length ? 'Lire l\'article avec nexus_nfc_norme_article.' : 'Aucun resultat : reformuler avec les termes de la norme ou consulter nexus_nfc_norme_sommaire.' })
+  }, safe((a) => {
+    const limite = a.limite || 10
+    const corpus = a.norme || a.dans ? [catalogue.charger(a.norme)] : catalogue.cles().map((c) => catalogue.charger(c))
+    const res = corpus
+      .flatMap((d) => chercher(d, a.requete, { limite, sous: a.dans || null }).map((r) => ({ norme: d.cle, ...r })))
+      .sort((x, y) => y.score - x.score)
+      .slice(0, limite)
+    return text({
+      normes: corpus.map(nomNorme),
+      requete: a.requete,
+      resultats: res,
+      conseil: res.length ? 'Lire l\'article avec nexus_nfc_norme_article en passant la meme norme.' : 'Aucun resultat : reformuler avec les termes de la norme ou consulter nexus_nfc_norme_sommaire.',
+    })
   }))
 
   server.registerTool('nexus_nfc_norme_article', {
-    title: 'NF C 15-100 : lire un article',
-    description: 'Texte d\'un article de la NF C 15-100-1:2024 avec ses sous-articles, son chemin (parents), ses tableaux et ses pages. '
-      + 'Accepte "411.3.2", "52A.4", "Tableau 52.12", "Figure 41.1". avec_image ajoute les scans des pages (max 4) pour verifier.',
+    title: 'Normes : lire un article',
+    description: 'Texte d\'un article (NF C 15-100 par defaut, ou NF C 13-200 avec norme "nfc13200") avec ses sous-articles, son chemin, '
+      + 'ses tableaux et ses pages. Accepte "411.3.2", "52A.4", "Tableau 52.12", "Figure 41.1". avec_image ajoute les scans des pages (max 4).',
     inputSchema: {
       numero: z.string().describe('Numero d\'article, ou "Tableau x" / "Figure x"'),
+      norme: normeParam,
       sous_articles: z.boolean().optional().describe('Inclure les sous-articles (defaut true)'),
       max_caracteres: z.number().int().min(1000).max(200000).optional().describe('Taille maximale du texte (defaut 40000)'),
       avec_image: z.boolean().optional().describe('Joindre les images des pages scannees (defaut false)'),
     },
     annotations: ro,
-  }, safe((d, a) => {
+  }, safe((a) => {
+    const d = catalogue.charger(a.norme)
     const art = trouverArticle(d, a.numero)
     const max = a.max_caracteres || 40000
     const { texte, tronque } = a.sous_articles === false ? { texte: art.texte, tronque: false } : texteComplet(d, art, max)
@@ -240,7 +314,7 @@ function registerNormeTools(server, { getNfcDir, log = () => {} }) {
     const tableaux = d.idx.tableaux.filter((t) => desc.some((x) => x.id === t.article))
     const images = a.avec_image ? pages.slice(0, 4).map((p) => image(d, p)).filter(Boolean) : []
     return text({
-      edition: d.edition,
+      norme: nomNorme(d),
       id: art.id,
       titre: art.titre,
       rubrique: art.rubrique,
@@ -255,15 +329,17 @@ function registerNormeTools(server, { getNfcDir, log = () => {} }) {
   }))
 
   server.registerTool('nexus_nfc_norme_sommaire', {
-    title: 'NF C 15-100 : sommaire',
-    description: 'Arborescence de la NF C 15-100-1:2024 : sans argument, les Titres et Parties ; avec un numero, ses subdivisions directes '
-      + '(ex. "7" pour les locaux et emplacements speciaux, "41", "771"). Pour s\'orienter avant de lire.',
+    title: 'Normes : sommaire',
+    description: 'Arborescence d\'une norme (NF C 15-100 par defaut, NF C 13-200 avec norme "nfc13200") : sans numero, les Titres et Parties ; '
+      + 'avec un numero, ses subdivisions directes (ex. "41", "771"). Indique aussi les normes installees.',
     inputSchema: {
       numero: z.string().optional().describe('Numero dont on veut les subdivisions'),
+      norme: normeParam,
       profondeur: z.number().int().min(1).max(3).optional().describe('Niveaux a afficher (defaut 1)'),
     },
     annotations: ro,
-  }, safe((d, a) => {
+  }, safe((a) => {
+    const d = catalogue.charger(a.norme)
     const prof = a.profondeur || 1
     const noeud = (x, n) => ({
       id: x.id, titre: x.titre, pages: x.pages.length > 1 ? `${x.pages[0]}-${x.pages[x.pages.length - 1]}` : `${x.page}`,
@@ -271,61 +347,64 @@ function registerNormeTools(server, { getNfcDir, log = () => {} }) {
     })
     if (a.numero) {
       const art = trouverArticle(d, a.numero)
-      return text({ edition: d.edition, chemin: chemin(d, art), ...noeud(art, 0) })
+      return text({ norme: nomNorme(d), chemin: chemin(d, art), ...noeud(art, 0) })
     }
     const racines = d.idx.articles.filter((x) => !x.parent)
-    return text({ edition: d.edition, divisions: racines.map((x) => noeud(x, 1)) })
+    return text({ norme: nomNorme(d), normes_installees: catalogue.cles(), divisions: racines.map((x) => noeud(x, 1)) })
   }))
 
   server.registerTool('nexus_nfc_norme_definition', {
-    title: 'NF C 15-100 : definition d\'un terme',
-    description: 'Definition(s) d\'un terme du Titre 2 de la NF C 15-100-1:2024 (ex. "volume d\'accessibilite au toucher", "socle DCL", '
-      + '"liaison equipotentielle", "schema TT"). Recherche approchee sur les termes.',
+    title: 'Normes : definition d\'un terme',
+    description: 'Definition(s) d\'un terme (NF C 15-100 par defaut, NF C 13-200 avec norme "nfc13200") ; sans norme precisee, cherche '
+      + 'dans toutes. Ex. "volume d\'accessibilite au toucher", "socle DCL", "local de service electrique", "tension de pas".',
     inputSchema: {
       terme: z.string().min(2).describe('Terme recherche'),
+      norme: z.string().optional().describe('Limiter a une norme ("nfc15100", "nfc13200") ; defaut : toutes'),
       limite: z.number().int().min(1).max(10).optional().describe('Nombre de definitions (defaut 3)'),
     },
     annotations: ro,
-  }, safe((d, a) => {
+  }, safe((a) => {
     const q = jetons(a.terme)
     const cible = normalize(a.terme).trim()
-    const res = d.idx.definitions.map((def) => {
+    const corpus = a.norme ? [catalogue.charger(a.norme)] : catalogue.cles().map((c) => catalogue.charger(c))
+    const res = corpus.flatMap((d) => d.idx.definitions.map((def) => {
       const t = normalize(def.terme)
       const tj = new Set(jetons(def.terme))
       let s = q.filter((x) => tj.has(x)).length / Math.max(q.length, tj.size)
       if (t === cible) s += 2
       else if (t.includes(cible)) s += 0.5
-      return { def, s }
-    }).filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, a.limite || 3)
+      return { d, def, s }
+    })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s).slice(0, a.limite || 3)
     if (!res.length) return fail(`Aucune definition pour "${a.terme}". Essayer nexus_nfc_norme_chercher.`)
     return text({
-      edition: d.edition,
-      definitions: res.map(({ def }) => {
+      definitions: res.map(({ d, def }) => {
         const art = d.parId.get(def.id)
-        return { id: def.id, terme: def.terme, page: def.page, texte: art?.texte || '' }
+        return { norme: nomNorme(d), id: def.id, terme: def.terme, page: def.page, texte: art?.texte || '' }
       }),
     })
   }))
 
   server.registerTool('nexus_nfc_norme_page', {
-    title: 'NF C 15-100 : page de la norme',
-    description: 'Transcription et image scannee d\'une page imprimee de la NF C 15-100-1:2024 (2 a 650). Pour verifier une valeur, '
-      + 'une figure ou un tableau au plus pres du document original.',
+    title: 'Normes : page imprimee',
+    description: 'Transcription et image scannee d\'une page imprimee (NF C 15-100 par defaut, NF C 13-200 avec norme "nfc13200"). '
+      + 'Pour verifier une valeur, une figure ou un tableau au plus pres du document original.',
     inputSchema: {
       page: z.number().int().min(1).describe('Numero de page imprime'),
+      norme: normeParam,
       avec_image: z.boolean().optional().describe('Joindre l\'image (defaut true)'),
     },
     annotations: ro,
-  }, safe((d, a) => {
+  }, safe((a) => {
+    const d = catalogue.charger(a.norme)
     const f = path.join(d.dir, 'transcription', `p${String(a.page).padStart(4, '0')}.md`)
-    if (!fs.existsSync(f)) return fail(`Page ${a.page} absente de la transcription.`)
+    if (!fs.existsSync(f)) return fail(`Page ${a.page} absente de la transcription (${nomNorme(d)}).`)
     const contenu = fs.readFileSync(f, 'utf-8')
     const articles = d.idx.articles.filter((x) => x.pages.includes(a.page)).map((x) => ({ id: x.id, titre: x.titre }))
     const img = a.avec_image === false ? null : image(d, a.page)
-    return text({ edition: d.edition, page: a.page, articles, transcription: contenu, avis }, img ? [img] : [])
+    return text({ norme: nomNorme(d), page: a.page, articles, transcription: contenu, avis }, img ? [img] : [])
   }))
 
-  return { instructions: INSTRUCTIONS, store }
+  return { instructions: INSTRUCTIONS, catalogue }
 }
 
-module.exports = { registerNormeTools, INSTRUCTIONS, jetons, chercher, trouverArticle, texteComplet, createNormeStore }
+module.exports = { registerNormeTools, INSTRUCTIONS, jetons, chercher, trouverArticle, texteComplet, createNormeStore, createCatalogue, cleNorme }

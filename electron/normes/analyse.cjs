@@ -2,7 +2,7 @@
  * Analyse des pages transcrites de la NF C 15-100 (une page = un fichier Markdown pXXXX.md)
  * et construction de l'index : articles hierarchises, definitions, tableaux, figures.
  *
- * Utilise par scripts/nfc15100/indexer-norme.cjs (construction) et par les tests.
+ * Utilise par scripts/normes/indexer-norme.cjs (construction) et par les tests.
  * Aucun texte normatif n'est dans ce depot : il reste dans le dossier de donnees.
  */
 

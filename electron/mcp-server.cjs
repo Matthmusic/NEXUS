@@ -26,6 +26,7 @@ const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio
 const { z } = require('zod')
 const nfc15100 = require('./nfc15100/index.cjs')
 const htaSchneider = require('./hta-schneider/index.cjs')
+const normes = require('./normes/index.cjs')
 
 const Fuse = FuseModule.default || FuseModule
 const pkg = require('../package.json')
@@ -499,6 +500,7 @@ const server = new McpServer(
       + 'Utiliser nexus_search pour trouver une reference (recherche floue sur ref, libelle, mots-cles, categorie, fournisseur), '
       + 'nexus_get_item pour le detail et l\'historique, nexus_cable_price pour chiffrer un cable (materiel x marge + temps de pose x taux horaire). '
       + nfc15100.INSTRUCTIONS + ' '
+      + normes.INSTRUCTIONS + ' '
       + htaSchneider.INSTRUCTIONS,
   },
 )
@@ -689,6 +691,11 @@ server.registerTool('nexus_cable_price', {
 
 // Module NF C 15-100 (lecture seule, donnees dans <dataDir>/nfc15100)
 nfc15100.registerNfcTools(server, { getDataDir: () => paths.dir, log })
+normes.registerNormeTools(server, {
+  getDataDir: () => paths.dir,
+  dossiersForces: () => ({ nfc15100: process.env.NEXUS_NFC_DIR }),
+  log,
+})
 // Module cellules HTA Schneider (lecture seule, donnees dans <dataDir>/hta-schneider)
 htaSchneider.registerHtaTools(server, { getDataDir: () => paths.dir, log })
 
