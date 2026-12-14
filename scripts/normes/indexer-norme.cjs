@@ -3,7 +3,7 @@
  * Construit l'index du texte de la NF C 15-100 a partir des pages transcrites.
  *
  * Usage :
- *   node scripts/nfc15100/indexer-norme.cjs <dossier edition> [--scans <dossier JPG>] [--decalage 2] [--actif]
+ *   node scripts/normes/indexer-norme.cjs <dossier edition> [--scans <dossier JPG>] [--decalage 2] [--norme "NF C 13-200"] [--actif]
  *
  *   <dossier edition>  ex. "Z:\F - UTILITAIRES\NEXUS\nfc15100\norme\2024", contient transcription/pXXXX.md
  *   --scans            copie les images source (…_PageN.jpg) vers <edition>/scans/pXXXX.jpg (page imprimee = N - decalage)
@@ -14,17 +14,18 @@
  */
 const fs = require('fs')
 const path = require('path')
-const { lirePage, construireIndex } = require('../../electron/nfc15100/norme/analyse.cjs')
+const { lirePage, construireIndex } = require('../../electron/normes/analyse.cjs')
 
 const args = process.argv.slice(2)
 const dir = args[0]
 const opt = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : undefined }
 if (!dir) {
-  console.error('Usage : node indexer-norme.cjs <dossier edition> [--scans <dossier JPG>] [--decalage 2] [--actif]')
+  console.error('Usage : node indexer-norme.cjs <dossier edition> [--scans <dossier JPG>] [--decalage 2] [--norme "NF C 13-200"] [--actif]')
   process.exit(1)
 }
 const edition = path.basename(path.resolve(dir))
 const decalage = Number(opt('--decalage') || 2)
+const ancienIndex = (() => { try { return JSON.parse(fs.readFileSync(path.join(dir, 'index.json'), 'utf-8')) } catch { return {} } })()
 
 // 1. Scans
 const scans = opt('--scans')
@@ -62,7 +63,7 @@ const orphelins = idx.articles.filter((a) => a.type === 'article' && !a.parent &
 const douteuses = pages.filter((p) => !p.entete_ok || /\[illisible/i.test(p.corps)).map((p) => p.page)
 
 const index = {
-  norme: 'NF C 15-100-1',
+  norme: opt('--norme') || ancienIndex.norme || 'NF C 15-100-1',
   edition,
   construit_le: new Date().toISOString(),
   pages: { premiere: min, derniere: max, nombre: pages.length, manquantes, rubriques: Object.fromEntries(pages.map((p) => [p.page, p.rubrique])) },

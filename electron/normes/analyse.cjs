@@ -2,14 +2,14 @@
  * Analyse des pages transcrites de la NF C 15-100 (une page = un fichier Markdown pXXXX.md)
  * et construction de l'index : articles hierarchises, definitions, tableaux, figures.
  *
- * Utilise par scripts/nfc15100/indexer-norme.cjs (construction) et par les tests.
+ * Utilise par scripts/normes/indexer-norme.cjs (construction) et par les tests.
  * Aucun texte normatif n'est dans ce depot : il reste dans le dossier de donnees.
  */
 
 const ENTETE = /^<!--\s*page:\s*(\d+)\s*\|\s*source:\s*([^|]*?)\s*\|\s*rubrique:\s*(.*?)\s*-->\s*$/
 
 /** Numero d'article : 411, 411.3.2, 52A, 52A.4.2.1, 7-701 non (voir Partie). */
-const NUMERO = /^(\d{1,3}[A-Z]?(?:\.\d+[a-z]?)*)$/
+const NUMERO = /^((?:\d{1,3}[A-Z]?|[A-Z](?=\.\d))(?:\.\d+[a-z]?)*)$/
 
 const normalize = (v) => String(v || '')
   .normalize('NFD').replace(/[̀-ͯ]/g, '')
@@ -48,9 +48,9 @@ function analyserTitre(brut) {
   }
   m = t.match(/^Annexe\s+([0-9]{1,3}[A-Z]{1,2}|[A-Z]{1,2})\b\s*(.*)$/)
   if (m) return { id: m[1], titre: m[2].replace(/^[-–—:\s]+/, '') || `Annexe ${m[1]}`, type: 'annexe' }
-  m = t.match(/^(\d{1,3}[A-Z]?(?:\.\d+[a-z]?)*)\.?\s+(.+)$/)
+  m = t.match(/^((?:\d{1,3}[A-Z]?|[A-Z](?=\.\d))(?:\.\d+[a-z]?)*)\.?\s+(.+)$/)
   if (m && NUMERO.test(m[1])) return { id: m[1], titre: m[2].trim(), type: 'article' }
-  m = t.match(/^(\d{1,3}[A-Z]?(?:\.\d+[a-z]?)*)$/)
+  m = t.match(/^((?:\d{1,3}[A-Z]?|[A-Z](?=\.\d))(?:\.\d+[a-z]?)*)$/)
   if (m) return { id: m[1], titre: '', type: 'article' }
   return null
 }
@@ -210,10 +210,23 @@ function construireIndex(pages, options = {}) {
 
   // Definitions : articles du Titre 2 (2xx.y) avec un terme
   const definitions = articles
-    .filter((a) => /^2\d\d\.\d+/.test(a.id) && a.titre && a.type === 'article')
-    .map((a) => ({ id: a.id, terme: a.titre, page: a.page }))
+    .filter((a) => /^2(\d\d)?\.\d+/.test(a.id) && a.titre && a.type === 'article')
+    .map((a) => ({ id: a.id, terme: a.titre, synonymes: synonymes(a.texte), page: a.page }))
 
   return { articles, tableaux, figures, definitions }
+}
+
+/** Termes synonymes ou symboles places en tete de definition, sur des lignes courtes ("**BAES**", "masse (dans ...)"). */
+function synonymes(texte) {
+  const out = []
+  for (const brut of texte.split('\n')) {
+    const l = brut.replace(/\*\*/g, '').trim()
+    if (!l) { if (out.length) break; continue }
+    if (l.length > 70 || /[.;:]$/.test(l) || l.startsWith('>') || l.startsWith('[')) break
+    out.push(l)
+    if (out.length >= 3) break
+  }
+  return out
 }
 
 /** Page d'une position dans le texte d'un article, d'apres les reperes [p. N]. */

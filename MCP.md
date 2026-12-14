@@ -33,19 +33,30 @@ Outils en lecture seule pour dimensionner les canalisations BT selon la NF C 15-
 | `nexus_nfc_transformateur` | Caractéristiques d'un transformateur HTA/BT |
 | `nexus_nfc_a_propos` | Jeu de données actif, sources, taux de vérification |
 
-### Texte de la norme (outils `nexus_nfc_norme_*`)
+### Texte des normes (outils `nexus_nfc_norme_*`)
 
-Le texte complet de la NF C 15-100-1:2024 (650 pages, Titres 1 à 6 et annexes) est transcrit page par page et indexé article par article. L'agent BT s'en sert pour toutes les questions de règles (protection contre les chocs, DDR, SLT, sectionnement, parafoudres, canalisations, vérifications…).
+Le texte complet des normes est transcrit page par page et indexé article par article. L'agent s'en sert pour toutes les questions de règles.
+
+| Clé (`norme`) | Norme | Contenu |
+|---|---|---|
+| `nfc15100` (défaut) | NF C 15-100-1:2024, basse tension | 650 pages, Titres 1 à 6 et annexes |
+| `nfc13200` | NF C 13-200:2018, installations HTA/HTB | 214 pages |
 
 | Outil | Rôle |
 |---|---|
-| `nexus_nfc_norme_chercher` | Recherche plein texte classée ; renvoie articles, chemin (Titre > Partie > article), pages et extrait. Option `dans` pour limiter à une partie |
+| `nexus_nfc_norme_chercher` | Recherche plein texte classée, dans toutes les normes si `norme` est absent ; renvoie norme, articles, chemin (Titre > Partie > article), pages et extrait. Option `dans` pour limiter à une partie |
 | `nexus_nfc_norme_article` | Texte d'un article et de ses sous-articles, chemin, tableaux, pages. Accepte `411.3.2`, `52A.4`, `Tableau 41.1`, `Figure 534.9`. `avec_image` joint les scans |
-| `nexus_nfc_norme_sommaire` | Arborescence (Titres, Parties, subdivisions d'un article) |
-| `nexus_nfc_norme_definition` | Définition d'un terme du Titre 2 |
+| `nexus_nfc_norme_sommaire` | Arborescence (Titres, Parties, subdivisions d'un article) et normes installées |
+| `nexus_nfc_norme_definition` | Définition d'un terme, dans toutes les normes si `norme` est absent |
 | `nexus_nfc_norme_page` | Transcription et scan d'une page imprimée (vérification d'une valeur, d'une figure) |
 
-Dans le texte, `[p. N]` marque un changement de page et `> *Commentaire :*` les commentaires (non normatifs).
+Les numéros d'article existent dans les deux normes : passer à `nexus_nfc_norme_article` la norme renvoyée par la recherche. Dans le texte, `[p. N]` marque un changement de page et `> *Commentaire :*` les commentaires (non normatifs).
+
+Les normes sont découvertes automatiquement : tout dossier `<dossier de données>\<clé>\norme\actif.json` est servi. Pour en ajouter une, transcrire ses pages dans `<clé>\norme\<édition>\transcription\pXXXX.md`, puis :
+
+```bash
+node scripts/normes/indexer-norme.cjs "Z:\F - UTILITAIRES\NEXUS\<clé>\norme\<édition>" --norme "NF C xx-xxx" --scans "<dossier des JPG>" --actif
+```
 
 ### Données
 
@@ -66,7 +77,7 @@ nfc15100\
 Après correction d'une page transcrite, reconstruire l'index :
 
 ```bash
-node scripts/nfc15100/indexer-norme.cjs "Z:\F - UTILITAIRES\NEXUS\nfc15100\norme\2024"
+node scripts/normes/indexer-norme.cjs "Z:\F - UTILITAIRES\NEXUS\nfc15100\norme\2024"
 ```
 
 (`--scans <dossier des JPG>` copie les scans, page imprimée = numéro du fichier − 2 ; `--actif` désigne l'édition.)
