@@ -12,7 +12,7 @@ declare global {
       tryLock: (user: string) => Promise<LockResult>
       heartbeatLock: (user: string) => Promise<LockResult>
       releaseLock: (user: string) => Promise<LockResult>
-      getLockStatus: () => Promise<{ lock: LockInfo | null; stale: boolean }>
+      getLockStatus: () => Promise<{ lock: LockInfo | null; stale: boolean; offline?: boolean }>
       pickExcelFile: () => Promise<string | null>
       importExcel: (filePath: string, sheetName?: string) => Promise<ExcelData>
       exportExcel: (items: PriceItem[]) => Promise<string | null>
@@ -50,6 +50,9 @@ declare global {
   interface AppConfig {
     dataDir: string
     lockTimeoutMin: number
+    /** Serveur NEXUS partage (vide : fichiers du dossier de donnees) */
+    serveur?: string
+    jetonServeur?: string
   }
 
   interface LockInfo {

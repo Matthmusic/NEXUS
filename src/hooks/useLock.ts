@@ -14,6 +14,7 @@ export function useLock(
   const [isAdmin, setIsAdmin] = useState(false)
   const isAdminRef = useRef(false)
   const dbVersionRef = useRef<string | null>(null)
+  const offlineRef = useRef(false)
 
   const refreshLockStatus = useCallback(async () => {
     const [status, version] = await Promise.all([
@@ -21,6 +22,8 @@ export function useLock(
       window.api.getPricesVersion(),
     ])
     setLockInfo(status.lock ?? null)
+    if (status.offline && !offlineRef.current) showToast('warn', 'Serveur NEXUS injoignable : base en lecture seule')
+    offlineRef.current = Boolean(status.offline)
     if (version && dbVersionRef.current !== null && version !== dbVersionRef.current && !isAdminRef.current) {
       const data = await window.api.loadPrices()
       setDb(normalizeDatabase(data))
@@ -77,6 +80,8 @@ export function useLock(
     const res = await window.api.tryLock(currentUser)
     if (res.ok) {
       showToast('info', 'Mode admin actif')
+    } else if (res.reason === 'offline') {
+      showToast('error', 'Serveur NEXUS injoignable : mode admin indisponible')
     } else if (res.lock?.user) {
       showToast('warn', `Admin deja pris par ${res.lock.user}`)
     } else {

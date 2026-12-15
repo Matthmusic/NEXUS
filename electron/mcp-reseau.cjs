@@ -4,13 +4,15 @@
  * Serveur : `node electron/mcp-server.cjs --http` (ou NEXUS_MCP_HTTP_PORT) ecoute en HTTP
  *   POST /mcp    protocole MCP « Streamable HTTP », sans session (un serveur MCP par requete)
  *   GET  /sante  etat du serveur (version, dossier de donnees accessible)
+ *   POST /api/<fonction>  base de prix pour l'application NEXUS des postes (voir base-fichiers.cjs)
  *   Jeton facultatif : NEXUS_MCP_TOKEN, attendu dans « Authorization: Bearer <jeton> ».
  *   Chaque requete porte l'utilisateur et le poste (en-tetes X-Nexus-User / X-Nexus-Poste),
  *   inscrits dans l'historique des prix et le verrou.
  *
  * Relais : sur un poste, Claude Desktop lance toujours NEXUS.exe (mcp-server.cjs en stdio).
- *   Si <dataDir>/mcp-serveur.json designe un serveur qui repond, les messages MCP lui sont
- *   transmis tels quels ; sinon le serveur local demarre comme avant (repli automatique).
+ *   Si le serveur NEXUS configure (champ « serveur » de la configuration NEXUS) repond, les
+ *   messages MCP lui sont transmis tels quels ; sinon le serveur local demarre en lecture seule
+ *   sur la derniere copie de la base recue par l'application (repli automatique).
  */
 const fs = require('fs')
 const http = require('http')
@@ -36,7 +38,7 @@ function lireEntete(req, nom) {
 /**
  * Demarre le serveur HTTP. creerServeur() renvoie un McpServer neuf avec tous les outils.
  */
-async function demarrerServeurHttp({ creerServeur, port, hote = '0.0.0.0', jeton, sante, log }) {
+async function demarrerServeurHttp({ creerServeur, port, hote = '0.0.0.0', jeton, sante, log, base, apiNoms = [] }) {
   const { StreamableHTTPServerTransport } = require('@modelcontextprotocol/sdk/server/streamableHttp.js')
 
   const repondre = (res, code, data) => {
@@ -44,23 +46,37 @@ async function demarrerServeurHttp({ creerServeur, port, hote = '0.0.0.0', jeton
     res.end(JSON.stringify(data))
   }
 
+  const lireCorps = (req, max) => new Promise((ok, ko) => {
+    const morceaux = []
+    let taille = 0
+    req.on('data', (c) => { taille += c.length; if (taille > max) ko(new Error('requete trop grosse')); else morceaux.push(c) })
+    req.on('end', () => ok(Buffer.concat(morceaux).toString('utf-8')))
+    req.on('error', ko)
+  })
+
   const serveur = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://x')
     try {
       if (req.method === 'GET' && url.pathname === '/sante') return repondre(res, 200, sante())
-      if (url.pathname !== '/mcp') return repondre(res, 404, { error: 'introuvable' })
       if (jeton && req.headers.authorization !== `Bearer ${jeton}`) return repondre(res, 401, { error: 'jeton invalide' })
+      const api = url.pathname.match(/^\/api\/([A-Za-z]+)$/)
+      if (api && base && req.method === 'POST') {
+        const nom = api[1]
+        if (!apiNoms.includes(nom)) return repondre(res, 404, { error: `fonction inconnue : ${nom}` })
+        const { args = [], machine = '' } = JSON.parse((await lireCorps(req, 200 * 1024 * 1024)) || '{}')
+        try {
+          const appelArgs = nom === 'tryAcquireLock' ? [args[0], String(machine || args[1] || '?').slice(0, 80)] : args
+          return repondre(res, 200, { result: await base[nom](...appelArgs) })
+        } catch (error) {
+          return repondre(res, 400, { error: error.message || String(error) })
+        }
+      }
+      if (url.pathname !== '/mcp') return repondre(res, 404, { error: 'introuvable' })
       if (req.method !== 'POST') {
         // Sans session : pas de flux GET ni de fermeture DELETE
         return repondre(res, 405, { jsonrpc: '2.0', error: { code: -32000, message: 'Methode non autorisee' }, id: null })
       }
-      const corps = await new Promise((ok, ko) => {
-        const morceaux = []
-        let taille = 0
-        req.on('data', (c) => { taille += c.length; if (taille > 20 * 1024 * 1024) ko(new Error('requete trop grosse')); else morceaux.push(c) })
-        req.on('end', () => ok(Buffer.concat(morceaux).toString('utf-8')))
-        req.on('error', ko)
-      })
+      const corps = await lireCorps(req, 20 * 1024 * 1024)
       const message = JSON.parse(corps)
       const qui = { user: lireEntete(req, 'x-nexus-user'), poste: lireEntete(req, 'x-nexus-poste') }
       await contexte.run(qui, async () => {
@@ -84,20 +100,17 @@ async function demarrerServeurHttp({ creerServeur, port, hote = '0.0.0.0', jeton
 // Relais (poste)
 // ---------------------------------------------------------------------------
 
-/** Lit <dataDir>/mcp-serveur.json : { "url": "http://192.168.1.117:5602/mcp", "jeton": "..." }. */
-function configRelais(dataDir) {
+/**
+ * Serveur a relayer : NEXUS_MCP_SERVEUR, sinon le champ « serveur » de la configuration NEXUS
+ * (absent : serveur par defaut pour l'application installee ; vide : fonctionnement local).
+ */
+function configRelais(appConfig, { installee, serveurDefaut }) {
   if (process.env.NEXUS_MCP_LOCAL === '1') return null
-  const urlEnv = process.env.NEXUS_MCP_SERVEUR
-  if (urlEnv) return { url: urlEnv, jeton: process.env.NEXUS_MCP_TOKEN || '' }
-  try {
-    const f = path.join(dataDir, 'mcp-serveur.json')
-    if (!fs.existsSync(f)) return null
-    const c = JSON.parse(fs.readFileSync(f, 'utf-8').replace(/^﻿/, ''))
-    if (!c.url || c.actif === false) return null
-    return { url: c.url, jeton: c.jeton || '' }
-  } catch {
-    return null
-  }
+  const base = process.env.NEXUS_MCP_SERVEUR
+    || (appConfig.serveur !== undefined ? appConfig.serveur : (installee ? serveurDefaut : ''))
+  if (!base) return null
+  const url = new URL('/mcp', base).toString()
+  return { url, jeton: process.env.NEXUS_MCP_TOKEN || appConfig.jetonServeur || '' }
 }
 
 async function serveurJoignable(url, delaiMs = 2000) {

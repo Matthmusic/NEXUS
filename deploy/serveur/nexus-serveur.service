@@ -1,0 +1,24 @@
+[Unit]
+Description=Serveur NEXUS (base de prix partagee et MCP)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=nexus
+Group=nexus
+WorkingDirectory=/opt/nexus
+Environment=NEXUS_DATA_DIR=/srv/nexus-data
+Environment=NEXUS_MCP_HTTP_PORT=5602
+Environment=NEXUS_MCP_USER=Serveur NEXUS
+# Jeton facultatif : decommenter et renseigner le meme champ « jetonServeur » sur les postes
+#Environment=NEXUS_MCP_TOKEN=
+ExecStart=/usr/bin/node /opt/nexus/electron/mcp-server.cjs --http
+Restart=always
+RestartSec=3
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/srv/nexus-data
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

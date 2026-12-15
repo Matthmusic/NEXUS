@@ -16,7 +16,7 @@
  *   NEXUS_MCP_USER         Nom inscrit dans l'historique / le verrou (defaut : "MCP")
  *   NEXUS_MCP_HTTP_PORT    Mode serveur HTTP (conteneur partage) : port d'ecoute (ou option --http, port 5602)
  *   NEXUS_MCP_TOKEN        Jeton exige par le serveur HTTP (et envoye par le relais)
- *   NEXUS_MCP_SERVEUR      URL du serveur a relayer (sinon <dataDir>/mcp-serveur.json)
+ *   NEXUS_MCP_SERVEUR      URL du serveur NEXUS a relayer (sinon champ « serveur » de config.json)
  *   NEXUS_MCP_LOCAL        "1" pour ignorer le serveur partage et tout faire en local
  *
  * Mode relais : voir electron/mcp-reseau.cjs.
@@ -33,12 +33,15 @@ const { z } = require('zod')
 const nfc15100 = require('./nfc15100/index.cjs')
 const htaSchneider = require('./hta-schneider/index.cjs')
 const reseau = require('./mcp-reseau.cjs')
+const baseFichiers = require('./base-fichiers.cjs')
 const normes = require('./normes/index.cjs')
 
 const Fuse = FuseModule.default || FuseModule
 const pkg = require('../package.json')
 
-const ALLOW_WRITE = process.env.NEXUS_MCP_ALLOW_WRITE !== '0'
+let ALLOW_WRITE = process.env.NEXUS_MCP_ALLOW_WRITE !== '0'
+// Serveur partage injoignable : copie locale de la base recue par l'application, lecture seule
+let pricesSecours = ''
 function defaultMcpUser() {
   try { return `${os.userInfo().username} (Claude)` } catch { return 'MCP' }
 }
@@ -95,7 +98,7 @@ function lockTimeoutMin() {
 
 const paths = {
   get dir() { return resolveDataDir() },
-  get prices() { return path.join(this.dir, 'prices.json') },
+  get prices() { return pricesSecours || path.join(this.dir, 'prices.json') },
   get lock() { return path.join(this.dir, 'prices.lock') },
   get log() { return path.join(this.dir, 'admin.log') },
   get version() { return path.join(this.dir, 'prices.ver') },
@@ -808,19 +811,26 @@ async function main() {
       port: portHttp,
       jeton: process.env.NEXUS_MCP_TOKEN || '',
       log,
+      base: baseFichiers.createBase({ getDataDir: () => paths.dir, getLockTimeoutMin: lockTimeoutMin, log }),
+      apiNoms: baseFichiers.API,
       sante: () => ({ ok: fs.existsSync(paths.prices), version: pkg.version, donnees: paths.dir, ecriture: ALLOW_WRITE }),
     })
     log(`v${pkg.version} serveur partage — donnees : ${paths.dir} — ecriture : ${ALLOW_WRITE ? 'activee' : 'desactivee'}`)
     return
   }
-  const relais = reseau.configRelais(paths.dir)
+  const relais = reseau.configRelais(loadAppConfig(), { installee: __dirname.includes('app.asar'), serveurDefaut: baseFichiers.SERVEUR_DEFAUT })
   if (relais) {
     const etat = await reseau.serveurJoignable(relais.url)
     if (etat && etat.ok) {
       reseau.relayer({ ...relais, user: MCP_USER, poste: os.hostname(), log })
       return
     }
-    log(`serveur partage ${relais.url} injoignable : fonctionnement local`)
+    ALLOW_WRITE = false
+    for (const nom of ['NEXUS', 'nexus']) {
+      const copie = path.join(appDataRoot(), nom, 'copie-serveur', 'prices.json')
+      if (fs.existsSync(copie)) { pricesSecours = copie; break }
+    }
+    log(`serveur partage ${relais.url} injoignable : lecture seule sur ${pricesSecours || 'le dossier de donnees'}`)
   }
   await creerServeur().connect(new StdioServerTransport())
   log(`v${pkg.version} pret — donnees : ${paths.dir} — ecriture : ${ALLOW_WRITE ? 'activee' : 'desactivee'}`)

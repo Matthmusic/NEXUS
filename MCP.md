@@ -159,7 +159,16 @@ claude mcp add nexus -- node /chemin/vers/NEXUS/electron/mcp-server.cjs
 
 Redémarrer Claude : les outils `nexus_*` apparaissent.
 
-## Dossier de données
+## Serveur partagé (depuis 0.5.0)
+
+La base de prix et les normes sont sur le serveur NEXUS du bureau (conteneur Proxmox 106, `http://192.168.1.117:5602`). Rien à configurer sur les postes : Claude Desktop lance toujours NEXUS, qui transmet les demandes au serveur. Le serveur se met à jour chaque nuit sur la dernière version publiée ; les postes n'ont plus besoin d'être à jour pour que Claude ait les nouveaux outils.
+
+- Si le serveur ne répond pas, Claude travaille en lecture seule sur la dernière copie de la base reçue par l'application.
+- Chaque modification faite par Claude est enregistrée au nom de l'utilisateur du poste (`<utilisateur Windows> (Claude)`).
+- Pour travailler sans le serveur : champ « Serveur NEXUS » vide dans la configuration de NEXUS, ou `NEXUS_MCP_LOCAL=1`.
+- Installation et exploitation du serveur : [deploy/serveur/LISEZMOI.md](deploy/serveur/LISEZMOI.md).
+
+## Dossier de données (fonctionnement local)
 
 Par ordre de priorité :
 1. Variable `NEXUS_DATA_DIR` (dans `env` de la config MCP)
