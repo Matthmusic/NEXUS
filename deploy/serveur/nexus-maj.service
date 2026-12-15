@@ -1,0 +1,6 @@
+[Unit]
+Description=NEXUS : mise a jour sur la derniere version publiee et sauvegarde de la base
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /opt/nexus/deploy/serveur/mettre-a-jour.sh

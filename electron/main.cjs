@@ -5,6 +5,7 @@ const path = require('path')
 const os = require('os')
 const xlsx = require('xlsx')
 const claudeMcp = require('./claude-mcp.cjs')
+const baseFichiers = require('./base-fichiers.cjs')
 
 const LOG_PREFIX = '[NEXUS]'
 const isDev = !!process.env.VITE_DEV_SERVER_URL
@@ -51,6 +52,8 @@ function loadConfig() {
   const defaults = {
     dataDir: DEFAULT_DATA_DIR,
     lockTimeoutMin: 10,
+    // Serveur NEXUS partage (base de prix unique). Vide : fichiers du dossier de donnees.
+    serveur: app.isPackaged ? baseFichiers.SERVEUR_DEFAUT : '',
   }
   try {
     if (!fs.existsSync(CONFIG_PATH)) {
@@ -81,212 +84,73 @@ function getDataDir() {
   return config.dataDir
 }
 
-function getPricesPath() {
-  return path.join(getDataDir(), 'prices.json')
-}
+// ---------------------------------------------------------------------------
+// Base de prix : serveur NEXUS partage si configure, sinon fichiers du dossier de donnees.
+// Hors ligne, la derniere copie recue du serveur reste consultable (lecture seule).
+// ---------------------------------------------------------------------------
 
-function getUsersPath() {
-  return path.join(getDataDir(), 'users.json')
-}
+const baseLocale = baseFichiers.createBase({
+  getDataDir,
+  getLockTimeoutMin: () => loadConfig().lockTimeoutMin,
+  log: logInfo,
+})
+const CACHE_DIR = path.join(app.getPath('userData'), 'copie-serveur')
+const HORS_LIGNE = 'Serveur NEXUS injoignable : base en lecture seule pour le moment.'
+let clientServeur = { url: '', client: null }
 
-function getLockPath() {
-  return path.join(getDataDir(), 'prices.lock')
-}
-
-function getLogPath() {
-  return path.join(getDataDir(), 'admin.log')
-}
-
-function writeJson(filePath, data) {
-  fs.writeFileSync(filePath, JSON.stringify(data, null, 2))
-}
-
-function ensureDefaultFiles() {
-  const dataDir = getDataDir()
-  ensureDir(dataDir)
-
-  const pricesPath = getPricesPath()
-  if (!fs.existsSync(pricesPath)) {
-    const now = new Date().toISOString()
-    writeJson(pricesPath, {
-      meta: {
-        version: 1,
-        currency: 'EUR',
-        priceType: 'HT',
-        updatedAt: now,
-        updatedBy: 'system',
-      },
-      items: [],
-    })
+function serveurActif() {
+  const { serveur, jetonServeur } = loadConfig()
+  if (!serveur) return null
+  if (clientServeur.url !== serveur) {
+    clientServeur = { url: serveur, client: baseFichiers.createClient({ url: serveur, jeton: jetonServeur || '', machine: os.hostname() }) }
   }
-
-  const usersPath = getUsersPath()
-  if (!fs.existsSync(usersPath)) {
-    writeJson(usersPath, ['Matthieu'])
-  }
+  return clientServeur.client
 }
 
-function readJsonSafe(filePath, fallback) {
+function lireCache(nom, defaut) {
+  try { return JSON.parse(fs.readFileSync(path.join(CACHE_DIR, nom), 'utf-8')) } catch { return defaut }
+}
+
+function ecrireCache(nom, data) {
   try {
-    if (!fs.existsSync(filePath)) return fallback
-    const raw = fs.readFileSync(filePath, 'utf-8').replace(/^\uFEFF/, '')
-    return JSON.parse(raw)
+    ensureDir(CACHE_DIR)
+    const tmp = path.join(CACHE_DIR, `${nom}.tmp`)
+    fs.writeFileSync(tmp, JSON.stringify(data))
+    fs.renameSync(tmp, path.join(CACHE_DIR, nom))
   } catch (error) {
-    logInfo('read json failed', { filePath, error: error.message })
-    return fallback
+    logInfo('cache non ecrit', { nom, error: error.message })
   }
 }
 
-function readLock() {
-  const lockPath = getLockPath()
-  if (!fs.existsSync(lockPath)) return null
-  return readJsonSafe(lockPath, null)
-}
-
-function isLockStale(lock, timeoutMin) {
-  if (!lock || !lock.heartbeat) return false
-  const heartbeat = new Date(lock.heartbeat).getTime()
-  if (Number.isNaN(heartbeat)) return false
-  const maxAge = timeoutMin * 60 * 1000
-  return Date.now() - heartbeat > maxAge
-}
-
-function appendAdminLog(entry) {
+/** Appelle la fonction sur le serveur (ou en local) ; horsLigne() fournit la reponse de secours. */
+async function base(nom, args, horsLigne) {
+  const client = serveurActif()
+  if (!client) return baseLocale[nom](...args)
   try {
-    const logPath = getLogPath()
-    const line = `${JSON.stringify(entry)}\n`
-    fs.appendFileSync(logPath, line)
+    return await client[nom](...args)
   } catch (error) {
-    logInfo('append log failed', { error: error.message })
+    const injoignable = error.name === 'TimeoutError' || error.name === 'AbortError' || /fetch failed|ECONNREFUSED|EHOSTUNREACH|ETIMEDOUT/i.test(`${error.message} ${error.cause?.code || ''}`)
+    if (!injoignable) throw error
+    logInfo('serveur injoignable', { nom, error: error.message })
+    if (horsLigne) return horsLigne()
+    throw new Error(HORS_LIGNE)
   }
 }
 
-function tryAcquireLock(user) {
-  ensureDefaultFiles()
-  const config = loadConfig()
-  const lockPath = getLockPath()
-  const now = new Date().toISOString()
-
-  if (!user) {
-    return { ok: false, reason: 'missing-user', lock: readLock() }
-  }
-
-  const existing = readLock()
-  if (existing) {
-    if (isLockStale(existing, config.lockTimeoutMin)) {
-      appendAdminLog({
-        timestamp: now,
-        action: 'expired',
-        user: existing.user,
-        machine: existing.machine,
-      })
-      try {
-        fs.unlinkSync(lockPath)
-      } catch (error) {
-        return { ok: false, reason: 'cannot-clear-stale', lock: existing }
-      }
-    } else {
-      appendAdminLog({
-        timestamp: now,
-        action: 'denied',
-        user,
-        currentAdmin: existing.user,
-        machine: os.hostname(),
-      })
-      return { ok: false, reason: 'locked', lock: existing }
-    }
-  }
-
-  try {
-    const fd = fs.openSync(lockPath, 'wx')
-    const lock = {
-      user,
-      machine: os.hostname(),
-      pid: process.pid,
-      since: now,
-      heartbeat: now,
-    }
-    fs.writeFileSync(fd, JSON.stringify(lock, null, 2))
-    fs.closeSync(fd)
-    appendAdminLog({ timestamp: now, action: 'lock', user, machine: lock.machine })
-    return { ok: true, lock }
-  } catch (error) {
-    if (error.code === 'EEXIST') {
-      return { ok: false, reason: 'locked', lock: readLock() }
-    }
-    throw error
-  }
+async function readPrices() {
+  const client = serveurActif()
+  const db = await base('readPrices', [], () => {
+    const copie = lireCache('prices.json', null)
+    if (!copie) throw new Error(HORS_LIGNE)
+    return copie
+  })
+  if (client && db) ecrireCache('prices.json', db)
+  return db
 }
 
-function heartbeatLock(user) {
-  const config = loadConfig()
-  const lock = readLock()
-  if (!lock) return { ok: false, reason: 'no-lock' }
-  if (lock.user !== user) return { ok: false, reason: 'not-owner', lock }
-  if (isLockStale(lock, config.lockTimeoutMin)) {
-    return { ok: false, reason: 'stale', lock }
-  }
-  const next = { ...lock, heartbeat: new Date().toISOString() }
-  writeJson(getLockPath(), next)
-  return { ok: true, lock: next }
-}
-
-function releaseLock(user) {
-  const lockPath = getLockPath()
-  const lock = readLock()
-  if (!lock) return { ok: true, released: false }
-  if (lock.user !== user) return { ok: false, released: false, reason: 'not-owner', lock }
-  try {
-    fs.unlinkSync(lockPath)
-    appendAdminLog({ timestamp: new Date().toISOString(), action: 'unlock', user, machine: lock.machine })
-    return { ok: true, released: true }
-  } catch (error) {
-    return { ok: false, released: false, reason: 'unlink-failed', lock }
-  }
-}
-
-function getLockStatus() {
-  const config = loadConfig()
-  const lock = readLock()
-  if (!lock) return { lock: null, stale: false }
-  return { lock, stale: isLockStale(lock, config.lockTimeoutMin) }
-}
-
-function readPrices() {
-  ensureDefaultFiles()
-  return readJsonSafe(getPricesPath(), { meta: { version: 1 }, items: [] })
-}
-
-function savePrices(payload) {
-  ensureDefaultFiles()
-  const user = payload?.user || ''
-  const db = payload?.db
-  if (!db || typeof db !== 'object') {
-    throw new Error('Donnees invalides')
-  }
-  const lock = readLock()
-  if (!lock || lock.user !== user) {
-    throw new Error('Mode admin requis pour enregistrer')
-  }
-  const tmpPath = `${getPricesPath()}.tmp`
-  fs.writeFileSync(tmpPath, JSON.stringify(db, null, 2))
-  fs.renameSync(tmpPath, getPricesPath())
-  try { fs.writeFileSync(getPricesVersionPath(), new Date().toISOString()) } catch { /* non-bloquant */ }
-  return true
-}
-
-function loadUsers() {
-  ensureDefaultFiles()
-  const users = readJsonSafe(getUsersPath(), [])
-  return Array.isArray(users) ? users : []
-}
-
-function saveUsers(users) {
-  if (!Array.isArray(users)) {
-    throw new Error('Liste utilisateurs invalide')
-  }
-  ensureDefaultFiles()
-  writeJson(getUsersPath(), users)
+async function loadUsers() {
+  const users = await base('loadUsers', [], () => lireCache('users.json', ['Matthieu']))
+  if (serveurActif()) ecrireCache('users.json', users)
   return users
 }
 
@@ -342,29 +206,6 @@ async function exportSheet({ rows, filename }) {
   xlsx.utils.book_append_sheet(wb, ws, 'Export')
   xlsx.writeFile(wb, res.filePath)
   return res.filePath
-}
-
-function getPricesVersionPath() {
-  return path.join(getDataDir(), 'prices.ver')
-}
-
-
-function getPricesVersion() {
-  const verPath = getPricesVersionPath()
-  if (!fs.existsSync(verPath)) return null
-  try { return fs.readFileSync(verPath, 'utf-8').trim() } catch { return null }
-}
-
-function backupPrices() {
-  ensureDefaultFiles()
-  const src = getPricesPath()
-  if (!fs.existsSync(src)) return null
-  const backupDir = path.join(getDataDir(), 'backups')
-  ensureDir(backupDir)
-  const timestamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
-  const dest = path.join(backupDir, `prices-${timestamp}.json`)
-  fs.copyFileSync(src, dest)
-  return dest
 }
 
 async function exportExcel(items) {
@@ -515,16 +356,16 @@ function createWindow() {
 }
 
 ipcMain.handle('load-prices', () => readPrices())
-ipcMain.handle('save-prices', (_event, payload) => savePrices(payload))
+ipcMain.handle('save-prices', (_event, payload) => base('savePrices', [payload]))
 ipcMain.handle('load-users', () => loadUsers())
-ipcMain.handle('save-users', (_event, users) => saveUsers(users))
+ipcMain.handle('save-users', (_event, users) => base('saveUsers', [users]))
 ipcMain.handle('get-config', () => loadConfig())
 ipcMain.handle('update-config', (_event, nextConfig) => saveConfig(nextConfig))
 
-ipcMain.handle('try-lock', (_event, user) => tryAcquireLock(user))
-ipcMain.handle('heartbeat-lock', (_event, user) => heartbeatLock(user))
-ipcMain.handle('release-lock', (_event, user) => releaseLock(user))
-ipcMain.handle('get-lock-status', () => getLockStatus())
+ipcMain.handle('try-lock', (_event, user) => base('tryAcquireLock', [user, os.hostname()], () => ({ ok: false, reason: 'offline', lock: null })))
+ipcMain.handle('heartbeat-lock', (_event, user) => base('heartbeatLock', [user], () => ({ ok: false, reason: 'offline' })))
+ipcMain.handle('release-lock', (_event, user) => base('releaseLock', [user]))
+ipcMain.handle('get-lock-status', () => base('getLockStatus', [], () => ({ lock: null, stale: false, offline: true })))
 
 ipcMain.handle('pick-excel-file', async () => {
   const res = await dialog.showOpenDialog(mainWindow, {
@@ -543,8 +384,8 @@ ipcMain.handle('get-excel-sheets', (_event, filePath) => getExcelSheets(filePath
 ipcMain.handle('import-excel', (_event, filePath, sheetName) => importExcel(filePath, sheetName))
 ipcMain.handle('export-excel', (_event, items) => exportExcel(items))
 ipcMain.handle('export-sheet', (_event, payload) => exportSheet(payload))
-ipcMain.handle('get-prices-version', () => getPricesVersion())
-ipcMain.handle('backup-prices', () => backupPrices())
+ipcMain.handle('get-prices-version', () => base('getPricesVersion', [], () => null))
+ipcMain.handle('backup-prices', () => base('backupPrices', []))
 
 ipcMain.handle('check-updates', async () => {
   if (isDev) return { status: 'dev', version: app.getVersion() }

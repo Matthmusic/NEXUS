@@ -25,6 +25,14 @@ export default function ConfigModal({ configDraft, onDraftChange, onSave, onClos
                 onChange={(e) => onDraftChange({ ...configDraft, dataDir: e.target.value })}
               />
             </div>
+            <div className="field" style={{ gridColumn: '1 / -1' }}>
+              <label>Serveur NEXUS (vide : fichiers du dossier de donnees)</label>
+              <input
+                value={configDraft.serveur ?? ''}
+                placeholder="http://192.168.1.117:5602"
+                onChange={(e) => onDraftChange({ ...configDraft, serveur: e.target.value.trim() })}
+              />
+            </div>
             <div className="field">
               <label>Timeout admin (minutes)</label>
               <input

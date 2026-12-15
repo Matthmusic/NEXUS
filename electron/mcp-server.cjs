@@ -14,6 +14,12 @@
  *   NEXUS_DATA_DIR         Dossier de donnees (sinon lu depuis config.json de l'app)
  *   NEXUS_MCP_ALLOW_WRITE  "0" pour desactiver les outils d'ecriture (actives par defaut)
  *   NEXUS_MCP_USER         Nom inscrit dans l'historique / le verrou (defaut : "MCP")
+ *   NEXUS_MCP_HTTP_PORT    Mode serveur HTTP (conteneur partage) : port d'ecoute (ou option --http, port 5602)
+ *   NEXUS_MCP_TOKEN        Jeton exige par le serveur HTTP (et envoye par le relais)
+ *   NEXUS_MCP_SERVEUR      URL du serveur NEXUS a relayer (sinon champ « serveur » de config.json)
+ *   NEXUS_MCP_LOCAL        "1" pour ignorer le serveur partage et tout faire en local
+ *
+ * Mode relais : voir electron/mcp-reseau.cjs.
  *
  * Important : stdout est reserve au protocole MCP, les logs vont sur stderr.
  */
@@ -26,16 +32,22 @@ const { StdioServerTransport } = require('@modelcontextprotocol/sdk/server/stdio
 const { z } = require('zod')
 const nfc15100 = require('./nfc15100/index.cjs')
 const htaSchneider = require('./hta-schneider/index.cjs')
+const reseau = require('./mcp-reseau.cjs')
+const baseFichiers = require('./base-fichiers.cjs')
 const normes = require('./normes/index.cjs')
 
 const Fuse = FuseModule.default || FuseModule
 const pkg = require('../package.json')
 
-const ALLOW_WRITE = process.env.NEXUS_MCP_ALLOW_WRITE !== '0'
+let ALLOW_WRITE = process.env.NEXUS_MCP_ALLOW_WRITE !== '0'
+// Serveur partage injoignable : copie locale de la base recue par l'application, lecture seule
+let pricesSecours = ''
 function defaultMcpUser() {
   try { return `${os.userInfo().username} (Claude)` } catch { return 'MCP' }
 }
 const MCP_USER = (process.env.NEXUS_MCP_USER || '').trim() || defaultMcpUser()
+/** Auteur de la requete : en mode serveur, l'utilisateur du poste qui appelle ; sinon celui de ce processus. */
+const qui = () => reseau.appelant({ user: MCP_USER, poste: os.hostname() })
 
 function log(...args) {
   console.error('[NEXUS-MCP]', ...args)
@@ -86,7 +98,7 @@ function lockTimeoutMin() {
 
 const paths = {
   get dir() { return resolveDataDir() },
-  get prices() { return path.join(this.dir, 'prices.json') },
+  get prices() { return pricesSecours || path.join(this.dir, 'prices.json') },
   get lock() { return path.join(this.dir, 'prices.lock') },
   get log() { return path.join(this.dir, 'admin.log') },
   get version() { return path.join(this.dir, 'prices.ver') },
@@ -342,18 +354,20 @@ function acquireLock() {
     appendAdminLog({ timestamp: now, action: 'expired', user: existing.user, machine: existing.machine })
     fs.unlinkSync(paths.lock)
   }
-  const lock = { user: MCP_USER, machine: os.hostname(), pid: process.pid, since: now, heartbeat: now }
+  const { user, poste } = qui()
+  const lock = { user, machine: poste, pid: process.pid, since: now, heartbeat: now }
   const fd = fs.openSync(paths.lock, 'wx')
   fs.writeFileSync(fd, JSON.stringify(lock, null, 2))
   fs.closeSync(fd)
-  appendAdminLog({ timestamp: now, action: 'lock', user: MCP_USER, machine: lock.machine, via: 'mcp' })
+  appendAdminLog({ timestamp: now, action: 'lock', user, machine: lock.machine, via: 'mcp' })
 }
 
 function releaseLock() {
   const lock = readJsonSafe(paths.lock, null)
-  if (lock && lock.user === MCP_USER && lock.pid === process.pid) {
+  const { user, poste } = qui()
+  if (lock && lock.user === user && lock.pid === process.pid) {
     fs.unlinkSync(paths.lock)
-    appendAdminLog({ timestamp: new Date().toISOString(), action: 'unlock', user: MCP_USER, machine: os.hostname(), via: 'mcp' })
+    appendAdminLog({ timestamp: new Date().toISOString(), action: 'unlock', user, machine: poste, via: 'mcp' })
   }
 }
 
@@ -370,7 +384,7 @@ function writeDb(mutate) {
     const stamp = now.replace(/[:.]/g, '-').slice(0, 19)
     fs.copyFileSync(paths.prices, path.join(paths.backups, `prices-${stamp}.json`))
 
-    db.meta = { ...db.meta, updatedAt: now, updatedBy: MCP_USER }
+    db.meta = { ...db.meta, updatedAt: now, updatedBy: qui().user }
     const tmp = `${paths.prices}.tmp`
     fs.writeFileSync(tmp, JSON.stringify(db, null, 2))
     fs.renameSync(tmp, paths.prices)
@@ -396,7 +410,7 @@ function updatePrice(ref, price) {
     const idx = findIndexByRef(db.items, ref)
     if (idx < 0) throw new Error(`Reference introuvable : ${ref}`)
     const prev = db.items[idx]
-    db.items[idx] = { ...prev, price, updatedAt: now, updatedBy: MCP_USER, history: withHistory(prev, price, now) }
+    db.items[idx] = { ...prev, price, updatedAt: now, updatedBy: qui().user, history: withHistory(prev, price, now) }
     return { before: prev.price, after: price, item: db.items[idx] }
   })
 }
@@ -420,7 +434,7 @@ function planUpsert(items, entries, now) {
       if (!clean.name) throw new Error(`Libelle (name) requis pour la nouvelle reference ${ref}`)
       if (clean.price === undefined) throw new Error(`Prix requis pour la nouvelle reference ${ref}`)
       const item = { ref, name: clean.name, unit: clean.unit || '', price: clean.price, category: clean.category || '',
-        supplier: clean.supplier || '', keywords: clean.keywords || [], updatedAt: now, updatedBy: MCP_USER, history: [] }
+        supplier: clean.supplier || '', keywords: clean.keywords || [], updatedAt: now, updatedBy: qui().user, history: [] }
       next.unshift(item)
       report.added.push({ ref, name: item.name, price: item.price })
       continue
@@ -430,7 +444,7 @@ function planUpsert(items, entries, now) {
     const changed = Object.keys(clean).filter((k) => JSON.stringify(prev[k] ?? '') !== JSON.stringify(clean[k]))
     if (changed.length === 0) { report.unchanged.push(prev.ref); continue }
     const price = clean.price ?? prev.price
-    next[idx] = { ...prev, ...clean, price, updatedAt: now, updatedBy: MCP_USER, history: withHistory(prev, price, now) }
+    next[idx] = { ...prev, ...clean, price, updatedAt: now, updatedBy: qui().user, history: withHistory(prev, price, now) }
     report.updated.push({ ref: prev.ref, name: next[idx].name, changed, ...(changed.includes('price') ? { before: prev.price, after: price } : {}) })
   }
   return { next, report }
@@ -468,7 +482,7 @@ function deleteItems(refs, dryRun) {
     const { kept, report } = plan(db.items)
     db.items = kept
     if (report.deleted.length) {
-      appendAdminLog({ timestamp: now, action: 'delete', user: MCP_USER, machine: os.hostname(), via: 'mcp', refs: report.deleted.map((i) => i.ref) })
+      appendAdminLog({ timestamp: now, action: 'delete', user: qui().user, machine: qui().poste, via: 'mcp', refs: report.deleted.map((i) => i.ref) })
     }
     return { dryRun: false, ...report }
   })
@@ -492,6 +506,7 @@ function safe(handler) {
   }
 }
 
+function creerServeur() {
 const server = new McpServer(
   { name: 'nexus', version: pkg.version },
   {
@@ -703,7 +718,7 @@ if (ALLOW_WRITE) {
   server.registerTool('nexus_update_price', {
     title: 'Modifier un prix',
     description: `Met a jour le prix HT d'une reference existante. Prend le verrou admin le temps de l'ecriture (echoue si quelqu'un est admin dans NEXUS), `
-      + `fait une sauvegarde, ajoute l'ancien prix a l'historique. Auteur enregistre : "${MCP_USER}".`,
+      + `fait une sauvegarde, ajoute l'ancien prix a l'historique. Auteur enregistre : l'utilisateur du poste.`,
     inputSchema: {
       ref: z.string().describe('Reference exacte'),
       price: z.number().nonnegative().describe('Nouveau prix HT en EUR'),
@@ -718,7 +733,7 @@ if (ALLOW_WRITE) {
     description: 'Ajoute de nouvelles references et/ou met a jour des references existantes en une seule fois (ex. integration d\'un tarif fournisseur). '
       + 'Pour une reference existante, seuls les champs fournis sont modifies ; pour une nouvelle, name et price sont obligatoires. '
       + 'Utiliser dryRun=true d\'abord pour montrer a l\'utilisateur ce qui sera ajoute/modifie, puis relancer avec dryRun=false apres son accord. '
-      + `Prend le verrou admin le temps de l'ecriture, sauvegarde la base, alimente l'historique des prix. Auteur : "${MCP_USER}".`,
+      + `Prend le verrou admin le temps de l'ecriture, sauvegarde la base, alimente l'historique des prix. Auteur : l'utilisateur du poste.`,
     inputSchema: {
       items: z.array(z.object({
         ref: z.string().min(1).describe('Reference'),
@@ -746,7 +761,7 @@ if (ALLOW_WRITE) {
     title: 'Supprimer des references',
     description: `Supprime des references de la base (${MAX_DELETE} max par appel). `
       + 'Toujours appeler d\'abord avec dryRun=true et montrer la liste a l\'utilisateur, puis relancer avec dryRun=false seulement apres son accord explicite. '
-      + `Prend le verrou admin le temps de l'ecriture, sauvegarde la base avant (restaurable depuis backups/), trace la suppression dans admin.log. Auteur : "${MCP_USER}".`,
+      + `Prend le verrou admin le temps de l'ecriture, sauvegarde la base avant (restaurable depuis backups/), trace la suppression dans admin.log. Auteur : l'utilisateur du poste.`,
     inputSchema: {
       refs: z.array(z.string().min(1)).min(1).max(MAX_DELETE).describe('References exactes a supprimer'),
       dryRun: z.boolean().optional().describe('true = simulation sans ecrire (defaut false)'),
@@ -767,6 +782,9 @@ server.registerResource('nexus-database-info', 'nexus://info', {
   return { contents: [{ uri: uri.href, mimeType: 'application/json', text: JSON.stringify({ file, meta: db.meta, itemCount: db.items.length }, null, 2) }] }
 })
 
+return server
+}
+
 // Pendant une mise a jour de NEXUS, l'installeur (electron/installer.nsh) et l'app
 // posent ce fichier : le serveur s'arrete et refuse de redemarrer, sinon NEXUS.exe
 // reste ouvert et l'installation echoue. Ignore au-dela de 10 min (install ratee).
@@ -786,7 +804,35 @@ async function main() {
       process.exit(0)
     }
   }, 1000).unref()
-  await server.connect(new StdioServerTransport())
+  const portHttp = Number(process.env.NEXUS_MCP_HTTP_PORT || (process.argv.includes('--http') ? 5602 : 0))
+  if (portHttp) {
+    await reseau.demarrerServeurHttp({
+      creerServeur,
+      port: portHttp,
+      jeton: process.env.NEXUS_MCP_TOKEN || '',
+      log,
+      base: baseFichiers.createBase({ getDataDir: () => paths.dir, getLockTimeoutMin: lockTimeoutMin, log }),
+      apiNoms: baseFichiers.API,
+      sante: () => ({ ok: fs.existsSync(paths.prices), version: pkg.version, donnees: paths.dir, ecriture: ALLOW_WRITE }),
+    })
+    log(`v${pkg.version} serveur partage — donnees : ${paths.dir} — ecriture : ${ALLOW_WRITE ? 'activee' : 'desactivee'}`)
+    return
+  }
+  const relais = reseau.configRelais(loadAppConfig(), { installee: __dirname.includes('app.asar'), serveurDefaut: baseFichiers.SERVEUR_DEFAUT })
+  if (relais) {
+    const etat = await reseau.serveurJoignable(relais.url)
+    if (etat && etat.ok) {
+      reseau.relayer({ ...relais, user: MCP_USER, poste: os.hostname(), log })
+      return
+    }
+    ALLOW_WRITE = false
+    for (const nom of ['NEXUS', 'nexus']) {
+      const copie = path.join(appDataRoot(), nom, 'copie-serveur', 'prices.json')
+      if (fs.existsSync(copie)) { pricesSecours = copie; break }
+    }
+    log(`serveur partage ${relais.url} injoignable : lecture seule sur ${pricesSecours || 'le dossier de donnees'}`)
+  }
+  await creerServeur().connect(new StdioServerTransport())
   log(`v${pkg.version} pret — donnees : ${paths.dir} — ecriture : ${ALLOW_WRITE ? 'activee' : 'desactivee'}`)
 }
 
