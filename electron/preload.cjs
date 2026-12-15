@@ -25,6 +25,8 @@ contextBridge.exposeInMainWorld('api', {
   downloadUpdate: () => ipcRenderer.invoke('download-update'),
   installUpdate: () => ipcRenderer.invoke('install-update'),
   getUpdateState: () => ipcRenderer.invoke('get-update-state'),
+  whatsNewCheck: () => ipcRenderer.invoke('whats-new-check'),
+  whatsNewMarkSeen: () => ipcRenderer.invoke('whats-new-mark-seen'),
   checkClaudeMcp: () => ipcRenderer.invoke('check-claude-mcp'),
   repairClaudeMcp: () => ipcRenderer.invoke('repair-claude-mcp'),
   onUpdateEvent: (callback) => {

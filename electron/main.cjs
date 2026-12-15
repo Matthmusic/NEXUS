@@ -38,6 +38,11 @@ const DEFAULT_DATA_DIR = app.isPackaged
   : path.join(process.cwd(), 'data')
 const CONFIG_PATH = path.join(app.getPath('userData'), 'config.json')
 
+// Video « Nouveautes » au premier lancement apres une mise a jour (une fois par version).
+// Installation neuve : rien. config.json n'existe que si NEXUS a deja ete lance (lu avant toute ecriture).
+const WHATS_NEW_PATH = path.join(app.getPath('userData'), 'whats-new-seen.json')
+const HAD_PREVIOUS_INSTALL = fs.existsSync(CONFIG_PATH)
+
 function logInfo(message, data = {}) {
   console.log(`${LOG_PREFIX} ${message}`, data)
 }
@@ -403,6 +408,22 @@ ipcMain.handle('check-updates', async () => {
   }
 })
 ipcMain.handle('get-update-state', () => updateState)
+
+function writeWhatsNewSeen(version) {
+  try { fs.writeFileSync(WHATS_NEW_PATH, JSON.stringify({ version })) } catch (error) { logInfo('whats-new: ecriture impossible', { error: error.message }) }
+}
+ipcMain.handle('whats-new-check', () => {
+  const version = app.getVersion()
+  let seen = null
+  try { seen = JSON.parse(fs.readFileSync(WHATS_NEW_PATH, 'utf8')).version || null } catch { /* jamais vue */ }
+  if (seen === version) return { version, show: false }
+  if (!seen && !HAD_PREVIOUS_INSTALL) {
+    writeWhatsNewSeen(version)
+    return { version, show: false }
+  }
+  return { version, show: true }
+})
+ipcMain.handle('whats-new-mark-seen', () => writeWhatsNewSeen(app.getVersion()))
 ipcMain.handle('download-update', async () => {
   if (isDev) return
   setUpdateState({ state: 'downloading', progress: { percent: 0 }, message: undefined })

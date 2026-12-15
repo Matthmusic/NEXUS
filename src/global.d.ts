@@ -27,6 +27,8 @@ declare global {
       downloadUpdate: () => Promise<void>
       installUpdate: () => Promise<void>
       getUpdateState: () => Promise<UpdateState>
+      whatsNewCheck: () => Promise<{ version: string; show: boolean }>
+      whatsNewMarkSeen: () => Promise<void>
       onUpdateEvent: (callback: (data: UpdateState) => void) => () => void
       checkClaudeMcp: () => Promise<ClaudeMcpReport>
       repairClaudeMcp: () => Promise<{ ok: boolean; updated?: boolean; error?: string }>
