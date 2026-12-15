@@ -2,7 +2,7 @@
   "app": {
     "id": "nexus",
     "name": "NEXUS",
-    "version": "0.5.3",
+    "version": "0.5.4",
     "description": {
       "short": "Base de prix par références électriques",
       "long": "NEXUS est une application Windows de gestion d'une base de prix de composants électriques. Elle offre une recherche floue (fuzzy search) sur les références, un calculateur de coût de câbles avec export devis, et un système de verrouillage multi-utilisateur pour l'édition de la base de données."

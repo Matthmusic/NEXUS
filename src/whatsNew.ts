@@ -6,7 +6,7 @@ export type WhatsNewEntry = { version: string; video: string }
 // Seule la video de la version en cours est embarquee (les anciennes alourdiraient l'installateur ;
 // leurs scenes restent dans scripts/whats-new/).
 const ENTRIES: WhatsNewEntry[] = [
-  { version: '0.5.3', video: 'whats-new/0.5.3.webm' },
+  { version: '0.5.4', video: 'whats-new/0.5.4.webm' },
 ]
 
 export const baseVersion = (v: string) => v.replace(/-.*$/, '')

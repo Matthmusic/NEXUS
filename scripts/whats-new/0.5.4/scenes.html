@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NEXUS 0.5.4</title>
+<style>
+@font-face { font-family: Sora; src: url(../assets/Sora.ttf) format('truetype'); font-weight: 100 900; }
+:root { --bg:#060913; --accent:#f59e0b; --accent2:#fb923c; --blue:#8ea1ff; --text:#f8fafc; --mute:#9aa5c1; --border:#1d2642; --green:#34d399; --red:#f43f5e; }
+* { box-sizing: border-box; }
+html, body { margin:0; width:1600px; height:900px; overflow:hidden; background:var(--bg); font-family:Sora, system-ui, sans-serif; color:var(--text); }
+.abs { position:absolute; }
+#stage { position:relative; width:1600px; height:900px; overflow:hidden;
+  background: radial-gradient(1200px at 18% 12%, rgba(111,128,255,.16), transparent 32%), radial-gradient(1000px at 76% 14%, rgba(249,150,27,.18), transparent 35%), var(--bg); }
+#grid { inset:0; background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size: 48px 48px; }
+
+.headline { left:70px; top:170px; width:440px; }
+.kicker { font-size:14px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:var(--accent); margin-bottom:14px; }
+.headline h2 { font-size:44px; line-height:1.1; margin:0 0 18px; font-weight:700; letter-spacing:-.02em; }
+.headline p { font-size:18.5px; line-height:1.55; color:#b4bfd6; margin:0 0 12px; }
+.headline p b { color:#fff; }
+
+/* Schéma serveur / postes */
+#net { left:560px; top:120px; width:980px; height:640px; }
+.node { width:170px; padding:14px 12px; border-radius:16px; background:rgba(15,22,42,.95); border:1px solid var(--border); text-align:center; font-size:14px; box-shadow:0 14px 40px rgba(0,0,0,.4); }
+.node .ico { font-size:30px; line-height:1; margin-bottom:8px; }
+.node small { display:block; color:var(--mute); font-size:12px; margin-top:4px; }
+.node .ok { position:absolute; right:-10px; top:-10px; background:var(--green); color:#062016; font-weight:800; font-size:12px; border-radius:99px; padding:3px 9px; }
+#server { width:230px; padding:20px; border-radius:20px; border:1px solid rgba(245,158,11,.45); box-shadow:0 0 60px rgba(245,158,11,.22), 0 14px 40px rgba(0,0,0,.5); }
+#server img { width:64px; }
+.pulse { width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:var(--accent); box-shadow:0 0 18px var(--accent); }
+.edit { font-size:12.5px; background:rgba(245,158,11,.15); color:#fcd34d; border:1px solid rgba(245,158,11,.4); border-radius:10px; padding:6px 10px; white-space:nowrap; }
+#zchip { font-size:15px; padding:10px 16px; border-radius:12px; background:rgba(244,63,94,.1); border:1px solid rgba(244,63,94,.35); color:#fda4af; }
+
+/* Fenêtre NEXUS */
+.win { width:900px; height:560px; border-radius:16px; background:rgba(8,12,26,.99); border:1px solid var(--border); box-shadow:0 30px 80px rgba(0,0,0,.55); overflow:hidden; }
+.titlebar { height:46px; display:flex; align-items:center; gap:12px; padding:0 14px; border-bottom:1px solid var(--border); font-size:13px; }
+.titlebar .logo { display:flex; align-items:center; gap:6px; font-weight:700; }
+.titlebar .logo img { width:22px; }
+.titlebar .meta { color:var(--mute); font-size:12px; }
+.titlebar .acts { margin-left:auto; display:flex; gap:6px; }
+.tbtn { font-size:11.5px; padding:5px 10px; border-radius:9px; border:1px solid var(--border); color:#cbd5e1; display:inline-flex; gap:5px; align-items:center; position:relative; white-space:nowrap; }
+.wbody { padding:22px 26px; }
+.search { display:flex; align-items:center; gap:10px; height:52px; border-radius:14px; border:1px solid var(--border-hover,#2d3a5f); background:rgba(15,22,42,.95); padding:0 16px; font-size:15px; color:#e5e9f4; }
+.search .ph { color:#4a5578; }
+.rc { display:flex; justify-content:space-between; align-items:center; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:rgba(10,15,32,.9); margin-top:10px; }
+.rc b { font-size:14px; font-weight:600; }
+.rc .meta { margin-top:5px; display:flex; gap:6px; font-size:11px; }
+.rc .meta span { padding:2px 8px; border-radius:99px; background:rgba(142,161,255,.12); color:#c7d2fe; }
+.rc .meta span.ref { background:transparent; color:var(--mute); padding-left:0; }
+.rc .price { color:var(--accent); font-weight:700; font-size:16px; }
+.rc .price small { color:var(--mute); font-weight:400; font-size:11px; }
+.ntoast { left:50%; bottom:22px; transform:translateX(-50%); padding:11px 18px; border-radius:12px; background:rgba(120,53,15,.92); border:1px solid rgba(245,158,11,.55); color:#fde68a; font-size:13px; font-weight:600; white-space:nowrap; }
+
+/* Claude */
+#claude { left:640px; top:130px; width:820px; height:600px; border-radius:18px; background:#1f1e1d; border:1px solid rgba(255,255,255,.1); box-shadow:0 30px 80px rgba(0,0,0,.55); overflow:hidden; font-size:15px; }
+#claude .hd { height:48px; display:flex; align-items:center; gap:10px; padding:0 18px; border-bottom:1px solid rgba(255,255,255,.08); color:#e7e5e4; font-weight:600; }
+#claude .star { width:22px; height:22px; border-radius:6px; background:#d97757; display:grid; place-items:center; color:#fff; font-size:13px; }
+.bubble { max-width:620px; border-radius:16px; padding:13px 16px; line-height:1.55; }
+.me { right:24px; background:#393937; color:#f5f5f4; }
+.cl { left:24px; color:#e7e5e4; max-width:720px; }
+.tool { left:24px; font-size:13px; color:#d6d3d1; border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:8px 12px; display:flex; gap:8px; align-items:center; background:rgba(255,255,255,.03); }
+.tool i { width:18px; height:18px; display:inline-block; }
+
+#cursor { width:26px; height:26px; left:0; top:0; z-index:50; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
+#ripple { width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; border:3px solid rgba(255,255,255,.85); z-index:49; opacity:0; }
+
+#intro, #outro { inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; z-index:60; background: radial-gradient(900px 600px at 50% 45%, rgba(245,158,11,.16), transparent 70%), var(--bg); }
+#intro img, #outro img { width:190px; }
+#intro h1, #outro h1 { font-size:84px; margin:18px 0 6px; font-weight:700; letter-spacing:-.02em; }
+#intro .ver { font-size:24px; color:var(--accent); font-weight:700; letter-spacing:.14em; }
+#outro .sub { font-size:23px; color:#b4bfd6; margin-top:18px; }
+.chips { display:flex; gap:12px; margin-top:34px; }
+.chip { font-size:17px; font-weight:600; padding:10px 18px; border-radius:99px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); }
+
+.sbar { display:flex; align-items:center; gap:8px; padding:9px 12px; border-radius:12px; border:1px solid rgba(245,158,11,.35); background:rgba(245,158,11,.06); font-size:12.5px; margin-bottom:14px; }
+.sbar b { font-weight:600; margin-right:4px; }
+.sb { padding:5px 11px; border-radius:9px; border:1px solid var(--border); color:#9aa5c1; font-weight:600; font-size:12px; position:relative; }
+.sb.on { background:var(--accent); color:#0b0f1e; border-color:var(--accent); }
+.sinfo { color:#9aa5c1; font-size:11.5px; margin-left:6px; position:relative; height:16px; width:330px; }
+.sinfo span { position:absolute; left:0; top:0; white-space:nowrap; }
+.pv { position:relative; display:inline-block; width:150px; height:22px; text-align:right; }
+.pv > span { position:absolute; right:0; top:0; white-space:nowrap; }
+.tag { font-size:11px; color:var(--mute); font-weight:400; }
+.calcbox { display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding:14px 16px; border-radius:14px; border:1px solid rgba(245,158,11,.45); background:rgba(245,158,11,.05); }
+.calcbox .big { font-size:34px; font-weight:700; color:var(--accent); position:relative; width:150px; height:44px; text-align:right; }
+.calcbox .big span { position:absolute; right:0; top:0; }
+.fiche { left:980px; top:150px; width:380px; border-radius:16px; background:rgba(8,12,26,.99); border:1px solid var(--border); box-shadow:0 30px 80px rgba(0,0,0,.55); padding:18px; font-size:13px; }
+.fiche .lab { color:#8ea1ff; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin:12px 0 6px; }
+.fiche .in { height:36px; border-radius:10px; border:1px solid var(--border); background:rgba(15,22,42,.95); display:flex; align-items:center; padding:0 12px; color:#e5e9f4; position:relative; }
+.fiche .ph { color:#4a5578; }
+.srow { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.srow span.n { width:70px; color:var(--mute); }
+.srow .in { flex:1; }
+#mod { left:620px; top:190px; width:820px; border-radius:16px; background:rgba(8,12,26,.99); border:1px solid var(--border); box-shadow:0 30px 80px rgba(0,0,0,.6); overflow:hidden; }
+#mod table { width:100%; border-collapse:collapse; font-size:14px; }
+#mod th { color:var(--mute); font-size:12px; text-align:left; padding:8px 12px; font-weight:600; }
+#mod td { padding:6px 12px; }
+#mod .c { height:34px; border-radius:9px; border:1px solid var(--border); background:rgba(15,22,42,.95); display:flex; align-items:center; padding:0 10px; }
+#mod .c.ph { color:#4a5578; }
+
+#doc { left:640px; top:120px; width:820px; height:640px; border-radius:16px; background:rgba(8,12,26,.99); border:1px solid var(--border); box-shadow:0 30px 80px rgba(0,0,0,.55); overflow:hidden; }
+.pg { position:absolute; width:250px; height:340px; border-radius:8px; background:#f8fafc; box-shadow:0 14px 40px rgba(0,0,0,.5); padding:18px 16px; color:#334155; font-size:9px; line-height:1.5; overflow:hidden; }
+.pg b { color:#0f172a; font-size:10px; }
+.ln { height:5px; border-radius:3px; background:#cbd5e1; margin:5px 0; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="grid" class="abs"></div>
+
+  <div id="hA" class="abs headline"><div class="kicker">Nouvelle norme</div><h2>NF EN IEC/IEEE 80005-1</h2><p>Alimentation des navires à quai : <b>connexions à quai en haute tension (HVSC)</b>, avec ses amendements 1 et 2.</p><p>Elle rejoint la NF C 15-100 et la NF C 13-200 dans NEXUS.</p></div>
+  <div id="hB" class="abs headline"><div class="kicker">Avec Claude</div><h2>Posez la question, Claude cite la norme</h2><p>Claude cherche dans le texte, répond avec <b>l'article et la page</b>, et peut montrer l'image de la page pour vérifier.</p></div>
+
+  <!-- Scène A : pages de la norme -->
+  <div id="doc" class="abs" style="background:transparent;border:0;box-shadow:none">
+    <div id="pg1" class="pg" style="left:40px;top:120px;transform:rotate(-6deg)"><b>NF EN IEC/IEEE 80005-1</b><br><br>Alimentation des navires à quai – Partie 1 : Systèmes de connexion à quai à haute tension (HVSC) – Exigences générales<br><br>Date de publication : novembre 2025<div class="ln"></div><div class="ln" style="width:70%"></div></div>
+    <div id="pg2" class="pg" style="left:290px;top:90px"><b>4.9 Arrêt d'urgence et dispositifs d'arrêt d'urgence</b><div class="ln"></div><div class="ln"></div><div class="ln" style="width:80%"></div><div class="ln"></div><div class="ln" style="width:60%"></div><br><b>5 Exigences relatives au système d'alimentation HT à quai</b><div class="ln"></div><div class="ln"></div><div class="ln" style="width:75%"></div></div>
+    <div id="pg3" class="pg" style="left:540px;top:120px;transform:rotate(6deg)"><b>Annexe G (normative)</b><br>Exigences supplémentaires pour les porte-véhicules<div class="ln"></div><div class="ln"></div><div class="ln" style="width:70%"></div><div class="ln"></div><br><b>Amendement 2 (2023)</b><div class="ln"></div><div class="ln" style="width:50%"></div></div>
+    <div id="chips" class="abs" style="left:60px;top:520px;display:flex;gap:10px">
+      <span class="chip">101 pages</span><span class="chip">251 articles</span><span class="chip">Annexes A à G</span><span class="chip">Amendements 1 et 2</span>
+    </div>
+  </div>
+
+  <!-- Scène B : Claude -->
+  <div id="claude" class="abs">
+    <div class="hd"><span class="star">✳</span>Claude</div>
+    <div id="qB" class="abs bubble me" style="top:76px">Pour une connexion à quai d'un porte-conteneurs, comment doit être mis à la terre le neutre du transformateur ?</div>
+    <div id="tB" class="abs tool" style="top:184px"><i style="background:url(../assets/nexus-logo.svg) center/contain no-repeat"></i>NEXUS · recherche dans la norme 80005-1</div>
+    <div id="aB" class="abs bubble cl" style="top:236px">D'après la <b>NF EN IEC/IEEE 80005-1</b>, Annexe D (porte-conteneurs), <b>article D.6.2.3</b> : « Le point étoile du transformateur de quai doit être mis à la terre par l'intermédiaire d'une résistance de mise à la terre du neutre de <b>200 Ω</b>. »<br><br><span style="color:#a8a29e">Source : page 73 du document (IEC p. 67). Je peux afficher l'image de la page.</span></div>
+  </div>
+
+  <div id="intro" class="abs"><img id="iLogo" src="../assets/nexus-logo.svg" alt="" style="width:300px"><h1 id="iTitle" style="display:none"></h1><div id="iVer" class="ver">NOUVEAUTÉS · VERSION 0.5.4</div>
+    <div class="chips"><span class="chip c1">Norme IEC/IEEE 80005-1</span><span class="chip c2">Navires à quai</span><span class="chip c3">Claude</span></div></div>
+  <div id="outro" class="abs"><img src="../assets/nexus-logo.svg" alt=""><h1>Bonne utilisation !</h1><div class="sub">Pour revoir cette vidéo : bouton <b style="color:#fff">Quoi de neuf</b> en haut de NEXUS</div></div>
+
+  <img id="cursor" class="abs" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 2 L4 19 L8.5 15 L11.5 22 L14.5 20.7 L11.6 14 L18 14 Z' fill='white' stroke='black' stroke-width='1.3' stroke-linejoin='round'/></svg>" alt="">
+  <div id="ripple" class="abs"></div>
+</div>
+
+<script>
+
+
+// Animations pilotées par le temps : chaque image est calculée pour un instant précis (render(t))
+const $ = (id) => document.getElementById(id);
+const seen = new Set();
+function A(el, kf, start, dur, easing = 'cubic-bezier(.22,.8,.24,1)', forceFill) {
+  if (typeof el === 'string') el = el.startsWith('.') ? document.querySelector(el) : $(el);
+  const key = el.id + el.className + ':' + Object.keys(kf[0]).sort().join(',');
+  const fill = forceFill || (seen.has(key) ? 'forwards' : 'both');
+  seen.add(key);
+  el.animate(kf, { delay: start, duration: dur, fill, easing }).pause();
+}
+const show = (el, s, d = 500, from = 'translateY(16px)') => A(el, [{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], s, d);
+const hide = (el, s, d = 400, to = 'translateY(-10px)') => A(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: to }], s, d, 'ease-in');
+const fadeIn = (el, s, d = 400) => A(el, [{ opacity: 0 }, { opacity: 1 }], s, d, 'ease-out');
+const fadeOut = (el, s, d = 400) => A(el, [{ opacity: 1 }, { opacity: 0 }], s, d, 'ease-in');
+const path = [];
+function cur(t, x, y) { path.push([t, x, y]); }
+function click(t) { A('ripple', [{ opacity: .9, transform: 'scale(.3)' }, { opacity: 0, transform: 'scale(1.3)' }], t, 450, 'ease-out', 'forwards'); A('cursor', [{ scale: 1 }, { scale: .82 }, { scale: 1 }], t, 220, 'linear', 'forwards'); }
+// impulsion d'un point à un autre (coordonnées dans #net)
+function travel(id, x0, y0, x1, y1, s, d) {
+  A(id, [{ opacity: 0, transform: 'translate(0,0)' }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .9 }, { opacity: 0, transform: `translate(${x1 - x0}px,${y1 - y0}px)` }], s, d, 'cubic-bezier(.45,0,.55,1)');
+}
+function typeText(el, text, s, perChar = 55) {
+  for (let i = 1; i <= text.length; i++) {
+    const span = document.createElement('span'); span.textContent = text[i - 1]; el.appendChild(span);
+    A(span, [{ opacity: 0 }, { opacity: 1 }], s + i * perChar, 1, 'linear');
+  }
+}
+
+function init() {
+  for (const id of ['doc', 'claude', 'cursor']) fadeOut(id, 0, 1);
+
+  // Intro 0 → 4.4 s
+  A('iLogo', [{ opacity: 0, transform: 'scale(.4) rotate(-25deg)' }, { opacity: 1, transform: 'scale(1.06) rotate(0)' }, { opacity: 1, transform: 'scale(1)' }], 200, 1000);
+  show('iVer', 1000, 600);
+  show('.c1', 1500, 450); show('.c2', 1700, 450); show('.c3', 1900, 450);
+  fadeOut('intro', 4000, 600);
+
+  // Scène A : la norme (4.4 → 16)
+  show('hA', 4600, 700, 'translateX(-30px)');
+  fadeIn('doc', 4400, 300);
+  A('pg2', [{ opacity: 0, transform: 'translateY(40px)' }, { opacity: 1, transform: 'none' }], 4800, 700);
+  A('pg1', [{ opacity: 0, transform: 'translate(60px,40px) rotate(0deg)' }, { opacity: 1, transform: 'rotate(-6deg)' }], 5300, 800);
+  A('pg3', [{ opacity: 0, transform: 'translate(-60px,40px) rotate(0deg)' }, { opacity: 1, transform: 'rotate(6deg)' }], 5500, 800);
+  A('chips', [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], 7000, 600);
+  hide('hA', 15500, 500); fadeOut('doc', 15500, 500);
+
+  // Scène B : Claude (16 → 32.5)
+  show('hB', 16200, 700, 'translateX(-30px)');
+  A('claude', [{ opacity: 0, transform: 'translateY(30px) scale(.97)' }, { opacity: 1, transform: 'none' }], 16100, 600);
+  show('qB', 16900, 500);
+  A('tB', [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], 18700, 400);
+  A('tB', [{ borderColor: 'rgba(255,255,255,.12)' }, { borderColor: 'rgba(245,158,11,.7)' }, { borderColor: 'rgba(255,255,255,.12)' }], 19100, 1200);
+  show('aB', 20500, 700);
+  hide('hB', 32000, 500); A('claude', [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], 32000, 500, 'ease-in');
+
+  // Outro 32.5 → 38
+  A('outro', [{ opacity: 0 }, { opacity: 1 }], 32500, 700, 'ease-out');
+  show(document.querySelector('#outro h1'), 32900, 600);
+  show(document.querySelector('#outro .sub'), 33300, 600);
+}
+
+const cursorEl = $('cursor'), rippleEl = $('ripple');
+const ease = (x) => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+function cursorAt(t) {
+  if (!path.length) return [-50, -50];
+  if (t <= path[0][0]) return path[0].slice(1);
+  for (let i = 0; i < path.length - 1; i++) {
+    const [t0, x0, y0] = path[i], [t1, x1, y1] = path[i + 1];
+    if (t <= t1) { const k = t1 === t0 ? 1 : ease((t - t0) / (t1 - t0)); return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k]; }
+  }
+  return path[path.length - 1].slice(1);
+}
+window.DURATION = 38000;
+window.render = (t) => {
+  for (const a of document.getAnimations()) a.currentTime = t;
+  const [x, y] = cursorAt(t);
+  cursorEl.style.left = (x - 4) + 'px'; cursorEl.style.top = (y - 2) + 'px';
+  rippleEl.style.left = x + 'px'; rippleEl.style.top = y + 'px';
+};
+document.fonts.ready.then(() => { init(); path.sort((a, b) => a[0] - b[0]); window.render(0); window.READY = true; });
+</script>
+</body>
+</html>
