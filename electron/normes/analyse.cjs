@@ -200,7 +200,7 @@ function construireIndex(pages, options = {}) {
   const tableaux = []
   const figures = []
   for (const a of articles) {
-    const re = /\*\*\s*(Tableau|Figure)\s+([0-9A-Z][0-9A-Za-z.\-]*[0-9A-Za-z])\s*[-–—:]?\s*([^*]*)\*\*/g
+    const re = /\*\*\s*(Tableau|Figure)\s+([0-9A-Z](?:[0-9A-Za-z.\-]*[0-9A-Za-z])?)\s*[-–—:]?\s*([^*]*)\*\*/g
     let m
     while ((m = re.exec(a.texte))) {
       const entree = { id: m[2], titre: m[3].trim(), article: a.id, page: pageDe(a, m.index) }
@@ -208,9 +208,11 @@ function construireIndex(pages, options = {}) {
     }
   }
 
-  // Definitions : articles du Titre 2 (2xx.y) avec un terme
+  // Definitions : articles du Titre 2 (2xx.y) avec un terme, ou de l'article options.clauseDefinitions (3 dans les normes IEC)
+  const clauseDef = String(options.clauseDefinitions || '2')
+  const reDef = clauseDef === '2' ? /^2(\d\d)?\.\d+/ : new RegExp(`^${clauseDef}\\.\\d+`)
   const definitions = articles
-    .filter((a) => /^2(\d\d)?\.\d+/.test(a.id) && a.titre && a.type === 'article')
+    .filter((a) => reDef.test(a.id) && a.titre && a.type === 'article')
     .map((a) => ({ id: a.id, terme: a.titre, synonymes: synonymes(a.texte), page: a.page }))
 
   return { articles, tableaux, figures, definitions }

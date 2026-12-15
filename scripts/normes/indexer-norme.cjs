@@ -8,6 +8,7 @@
  *   <dossier edition>  ex. "Z:\F - UTILITAIRES\NEXUS\nfc15100\norme\2024", contient transcription/pXXXX.md
  *   --scans            copie les images source (…_PageN.jpg) vers <edition>/scans/pXXXX.jpg (page imprimee = N - decalage)
  *   --actif            declare cette edition comme active (norme/actif.json)
+ *   --definitions 3    article des termes et definitions (defaut 2 : Titre 2 des normes NF C ; 3 dans les normes IEC)
  *
  * Ecrit <edition>/index.json et <edition>/rapport.json (controle : pages manquantes, titres orphelins, doublons).
  * Le texte normatif reste dans le dossier de donnees : ne jamais copier ces fichiers dans le depot.
@@ -55,7 +56,7 @@ for (let i = min; i <= max; i += 1) if (!numeros.includes(i)) manquantes.push(i)
 
 // Les pages de sommaire (avant l'avant-propos) ne creent pas d'articles
 const avantPropos = pages.find((p) => /^#+\s*Avant-propos/im.test(p.corps))
-const idx = construireIndex(pages, { pageDebutArticles: avantPropos ? avantPropos.page : 0 })
+const idx = construireIndex(pages, { pageDebutArticles: avantPropos ? avantPropos.page : 0, clauseDefinitions: opt('--definitions') || '2' })
 
 const sansTitre = idx.articles.filter((a) => a.type === 'article' && !a.titre).map((a) => a.id)
 const doublons = idx.articles.filter((a) => a.id.includes('~')).map((a) => `${a.id} (p. ${a.page})`)

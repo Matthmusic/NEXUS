@@ -13,11 +13,13 @@ const path = require('path')
 const { z } = require('zod')
 const { normalize, estDescendant } = require('./analyse.cjs')
 
-const INSTRUCTIONS = 'Texte des normes NF C 15-100-1:2024 (BT) et NF C 13-200:2018 (installations HTA/HTB) (outils nexus_nfc_norme_*) : '
+const INSTRUCTIONS = 'Texte des normes NF C 15-100-1:2024 (BT), NF C 13-200:2018 (installations HTA/HTB) et NF EN IEC/IEEE 80005-1:2025 '
+  + '(alimentation des navires a quai en haute tension, HVSC ; norme "nfc80005", amendements 1 et 2 a la fin : un article modifie par '
+  + 'un amendement existe aussi en "4.6.1~2" ; ses numeros de page sont ceux du document, la rubrique donne la page imprimee) (outils nexus_nfc_norme_*) : '
   + 'pour toute question de regle (protection contre les chocs, DDR, schemas de liaison a la terre, prises de terre et '
   + 'interconnexions des masses, postes et locaux de service electrique HT, sectionnement, canalisations, verifications...), '
   + 'commencer par nexus_nfc_norme_chercher (sans parametre norme il cherche dans toutes les normes ; preciser norme "nfc13200" '
-  + 'pour la haute tension, "nfc15100" pour la basse tension), puis lire l\'article avec nexus_nfc_norme_article en passant la '
+  + 'pour la haute tension, "nfc15100" pour la basse tension, "nfc80005" pour les connexions a quai des navires), puis lire l\'article avec nexus_nfc_norme_article en passant la '
   + 'meme norme (les numeros d\'article existent dans les deux normes). Repondre d\'apres le texte renvoye, citer la norme, '
   + 'le numero d\'article et la page, distinguer l\'exigence normative des commentaires (non normatifs). '
   + 'Le texte est une transcription : en cas de doute sur une valeur, demander l\'image de la page (avec_image). '
@@ -261,12 +263,13 @@ function registerNormeTools(server, { getDataDir, dossiersForces, log = () => {}
   const avis = 'Transcription de la norme (usage interne). Les lignes "> *Commentaire :*" ne sont pas normatives. '
     + 'En cas de doute sur une valeur, verifier sur l\'image de la page (avec_image).'
   const nomNorme = (d) => `${d.idx.norme || d.cle}:${d.edition}`
-  const normeParam = z.string().optional().describe('Norme : "nfc15100" (NF C 15-100, BT, par defaut) ou "nfc13200" (NF C 13-200, HTA/HTB). '
-    + 'Accepte aussi "NF C 13-200", "13-200".')
+  const normeParam = z.string().optional().describe('Norme : "nfc15100" (NF C 15-100, BT, par defaut), "nfc13200" (NF C 13-200, HTA/HTB) '
+    + 'ou "nfc80005" (IEC/IEEE 80005-1, navires a quai). Accepte aussi "NF C 13-200", "13-200", "80005-1".')
 
   server.registerTool('nexus_nfc_norme_chercher', {
     title: 'Normes : rechercher dans le texte',
-    description: 'Recherche plein texte dans les normes installees : NF C 15-100-1:2024 (BT) et NF C 13-200:2018 (installations HT). '
+    description: 'Recherche plein texte dans les normes installees : NF C 15-100-1:2024 (BT), NF C 13-200:2018 (installations HT) '
+      + 'et NF EN IEC/IEEE 80005-1:2025 (navires a quai, HVSC). '
       + 'Sans "norme", cherche dans toutes. Renvoie les articles les plus pertinents avec la norme, leur chemin (Titre > Partie > article), '
       + 'pages et un extrait. Point d\'entree pour toute question de regle : formuler la requete avec les mots de la norme '
       + '(ex. "DDR 30 mA prises", "temps de coupure TN 230 V", "prise de terre poste interconnexion des masses", "local de service electrique acces").',
@@ -359,7 +362,7 @@ function registerNormeTools(server, { getDataDir, dossiersForces, log = () => {}
       + 'dans toutes. Ex. "volume d\'accessibilite au toucher", "socle DCL", "local de service electrique", "tension de pas".',
     inputSchema: {
       terme: z.string().min(2).describe('Terme recherche'),
-      norme: z.string().optional().describe('Limiter a une norme ("nfc15100", "nfc13200") ; defaut : toutes'),
+      norme: z.string().optional().describe('Limiter a une norme ("nfc15100", "nfc13200", "nfc80005") ; defaut : toutes'),
       limite: z.number().int().min(1).max(10).optional().describe('Nombre de definitions (defaut 3)'),
     },
     annotations: ro,
