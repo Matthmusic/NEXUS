@@ -24,7 +24,7 @@ export default function WhatsNewModal({ entry, onClose }: { entry: WhatsNewEntry
 
   return (
     <div className="modal-backdrop">
-      <div className="modal" style={{ width: 'min(1100px, 94vw)', maxHeight: '94vh', overflow: 'hidden' }} role="dialog" aria-label={`Nouveautés de NEXUS ${entry.version}`}>
+      <div className="modal" style={{ width: 'min(96vw, calc((100vh - 140px) * 16 / 9))', maxWidth: 'none', maxHeight: '98vh', overflow: 'hidden' }} role="dialog" aria-label={`Nouveautés de NEXUS ${entry.version}`}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 16px', borderBottom: '1px solid #1d2642' }}>
           <PlayCircle size={16} color="#f59e0b" />
           <strong style={{ fontSize: 14 }}>Nouveautés de NEXUS {entry.version}</strong>

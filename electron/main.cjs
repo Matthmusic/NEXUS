@@ -339,6 +339,8 @@ function createWindow() {
     const remaining = Math.max(0, MIN_SPLASH_MS - elapsed)
     setTimeout(() => {
       if (splashWindow) splashWindow.close()
+      // Ouverte agrandie (plein ecran fenetre)
+      mainWindow.maximize()
       mainWindow.show()
     }, remaining)
   })
