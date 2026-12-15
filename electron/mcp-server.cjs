@@ -35,6 +35,7 @@ const htaSchneider = require('./hta-schneider/index.cjs')
 const reseau = require('./mcp-reseau.cjs')
 const baseFichiers = require('./base-fichiers.cjs')
 const normes = require('./normes/index.cjs')
+const secteurs = require('./secteurs.cjs')
 
 const Fuse = FuseModule.default || FuseModule
 const pkg = require('../package.json')
@@ -212,11 +213,24 @@ function searchItems(query, { category, supplier, limit }) {
   return { total: found.length, results: found.slice(0, limit) }
 }
 
-function summarize(item, score) {
+// Secteur demande (nom ou identifiant ; absent = secteur de reference). Erreur claire si inconnu.
+function resoudreSecteur(cle) {
+  const { db } = loadDb()
+  const config = secteurs.secteursDe(db)
+  if (!cle) return { config, secteur: secteurs.secteurReference(config) }
+  const secteur = secteurs.trouverSecteur(config, cle)
+  if (!secteur) throw new Error(`Secteur inconnu : ${cle}. Secteurs : ${config.liste.map((x) => x.nom).join(', ')} (voir nexus_secteurs).`)
+  return { config, secteur }
+}
+
+// ctx = { config, secteur } : price = prix d'achat dans ce secteur (prix precis, sinon reference x coefficient).
+function summarize(item, score, ctx) {
+  const prix = ctx ? secteurs.prixAchat(item, ctx.secteur, ctx.config) : { prix: item.price, source: 'reference' }
   const out = {
     ref: item.ref,
     name: item.name,
-    price: item.price,
+    price: prix.prix,
+    ...(prix.source !== 'reference' ? { sourcePrix: prix.source, prixReference: item.price } : {}),
     unit: item.unit || '',
     category: item.category || '',
     supplier: item.supplier || '',
@@ -405,19 +419,51 @@ function findIndexByRef(items, ref) {
   return items.findIndex((item) => String(item.ref).toLowerCase() === target)
 }
 
-function updatePrice(ref, price) {
+// Secteur cible d'une ecriture : null = secteur de reference (champ price), sinon le secteur (prixSecteurs).
+function secteurCible(config, cle) {
+  if (!cle) return null
+  const secteur = secteurs.trouverSecteur(config, cle)
+  if (!secteur) throw new Error(`Secteur inconnu : ${cle}. Secteurs : ${config.liste.map((x) => x.nom).join(', ')}. Le creer avec nexus_set_secteur.`)
+  return secteur.id === config.reference ? null : secteur
+}
+
+function updatePrice(ref, price, secteur) {
   return writeDb((db, now) => {
+    const config = secteurs.secteursDe(db)
+    const cible = secteurCible(config, secteur)
     const idx = findIndexByRef(db.items, ref)
     if (idx < 0) throw new Error(`Reference introuvable : ${ref}`)
     const prev = db.items[idx]
+    if (cible) {
+      if (!(price > 0)) throw new Error('Un prix de secteur doit etre positif.')
+      const before = prev.prixSecteurs && prev.prixSecteurs[cible.id]
+      const prixSecteurs = secteurs.nettoyerPrixSecteurs({ ...prev.prixSecteurs, [cible.id]: price }, config)
+      db.items[idx] = { ...prev, prixSecteurs, updatedAt: now, updatedBy: qui().user }
+      return { secteur: cible.nom, before: before ?? null, after: price, item: db.items[idx] }
+    }
     db.items[idx] = { ...prev, price, updatedAt: now, updatedBy: qui().user, history: withHistory(prev, price, now) }
-    return { before: prev.price, after: price, item: db.items[idx] }
+    return { secteur: secteurs.secteurReference(config).nom, before: prev.price, after: price, item: db.items[idx] }
   })
+}
+
+// Fusionne des prix par secteur ({ "Paris": 1.6, "lyon": null }) dans ceux d'une reference. null = retirer.
+function fusionnerPrixSecteurs(prev, entree, config) {
+  const next = { ...(prev || {}) }
+  for (const [cle, prix] of Object.entries(entree || {})) {
+    const secteur = secteurs.trouverSecteur(config, cle)
+    if (!secteur) throw new Error(`Secteur inconnu : ${cle}. Secteurs : ${config.liste.map((x) => x.nom).join(', ')}`)
+    if (secteur.id === config.reference) throw new Error(`${secteur.nom} est le secteur de reference : utiliser price.`)
+    if (prix === null) delete next[secteur.id]
+    else next[secteur.id] = prix
+  }
+  return secteurs.nettoyerPrixSecteurs(next, config)
 }
 
 // Ajoute les nouvelles references et met a jour les existantes (champs fournis seulement).
 // Meme normalisation que handleSave dans src/App.tsx.
-function planUpsert(items, entries, now) {
+// secteur (optionnel, hors reference) : les prix fournis sont ceux de ce secteur (prixSecteurs), pas le prix de reference.
+function planUpsert(items, entries, now, config, secteur) {
+  const cible = secteurCible(config, secteur)
   const report = { added: [], updated: [], unchanged: [] }
   const next = [...items]
   for (const entry of entries) {
@@ -427,14 +473,26 @@ function planUpsert(items, entries, now) {
     for (const key of ['name', 'unit', 'category', 'supplier']) {
       if (entry[key] !== undefined) clean[key] = String(entry[key]).trim()
     }
-    if (entry.price !== undefined) clean.price = entry.price
+    const prevItem = idx >= 0 ? next[idx] : null
+    const prixSecteursEntree = { ...(entry.prixSecteurs || {}) }
+    if (entry.price !== undefined) {
+      if (cible) prixSecteursEntree[cible.id] = entry.price
+      else clean.price = entry.price
+    }
+    if (Object.keys(prixSecteursEntree).length) {
+      clean.prixSecteurs = fusionnerPrixSecteurs(prevItem && prevItem.prixSecteurs, prixSecteursEntree, config)
+    }
     if (entry.keywords !== undefined) clean.keywords = entry.keywords.map((k) => k.trim()).filter(Boolean)
 
     if (idx < 0) {
       if (!clean.name) throw new Error(`Libelle (name) requis pour la nouvelle reference ${ref}`)
-      if (clean.price === undefined) throw new Error(`Prix requis pour la nouvelle reference ${ref}`)
+      if (clean.price === undefined) {
+        throw new Error(`Prix de reference (${secteurs.secteurReference(config).nom}) requis pour la nouvelle reference ${ref}`
+          + (cible ? ` : l'ajouter d'abord avec son prix ${secteurs.secteurReference(config).nom}, puis son prix ${cible.nom}.` : ''))
+      }
       const item = { ref, name: clean.name, unit: clean.unit || '', price: clean.price, category: clean.category || '',
         supplier: clean.supplier || '', keywords: clean.keywords || [], updatedAt: now, updatedBy: qui().user, history: [] }
+      if (clean.prixSecteurs) item.prixSecteurs = clean.prixSecteurs
       next.unshift(item)
       report.added.push({ ref, name: item.name, price: item.price })
       continue
@@ -445,20 +503,64 @@ function planUpsert(items, entries, now) {
     if (changed.length === 0) { report.unchanged.push(prev.ref); continue }
     const price = clean.price ?? prev.price
     next[idx] = { ...prev, ...clean, price, updatedAt: now, updatedBy: qui().user, history: withHistory(prev, price, now) }
-    report.updated.push({ ref: prev.ref, name: next[idx].name, changed, ...(changed.includes('price') ? { before: prev.price, after: price } : {}) })
+    if ('prixSecteurs' in clean && !clean.prixSecteurs) delete next[idx].prixSecteurs
+    report.updated.push({
+      ref: prev.ref, name: next[idx].name, changed,
+      ...(changed.includes('price') ? { before: prev.price, after: price } : {}),
+      ...(changed.includes('prixSecteurs') ? { prixSecteursAvant: prev.prixSecteurs || {}, prixSecteursApres: next[idx].prixSecteurs || {} } : {}),
+    })
   }
   return { next, report }
 }
 
-function upsertItems(entries, dryRun) {
+function upsertItems(entries, dryRun, secteur) {
   if (dryRun) {
     const { db } = loadDb()
-    return { dryRun: true, ...planUpsert(db.items, entries, new Date().toISOString()).report }
+    return { dryRun: true, ...planUpsert(db.items, entries, new Date().toISOString(), secteurs.secteursDe(db), secteur).report }
   }
   return writeDb((db, now) => {
-    const { next, report } = planUpsert(db.items, entries, now)
+    const { next, report } = planUpsert(db.items, entries, now, secteurs.secteursDe(db), secteur)
     db.items = next
     return { dryRun: false, ...report }
+  })
+}
+
+// Cree, modifie ou supprime un secteur (meta.secteurs). Supprimer retire aussi ses prix precis.
+function setSecteur({ nom, nouveauNom, coefMateriel, marge, taux, supprimer }) {
+  return writeDb((db) => {
+    const config = secteurs.secteursDe(db)
+    let secteur = secteurs.trouverSecteur(config, nom)
+    if (supprimer) {
+      if (!secteur) throw new Error(`Secteur inconnu : ${nom}`)
+      if (secteur.id === config.reference) throw new Error('Le secteur de reference ne peut pas etre supprime.')
+      config.liste = config.liste.filter((x) => x.id !== secteur.id)
+      let retires = 0
+      for (const item of db.items) {
+        if (item.prixSecteurs && item.prixSecteurs[secteur.id] !== undefined) {
+          delete item.prixSecteurs[secteur.id]
+          if (!Object.keys(item.prixSecteurs).length) delete item.prixSecteurs
+          retires += 1
+        }
+      }
+      db.meta = { ...db.meta, secteurs: config }
+      return { supprime: secteur.nom, prixPrecisRetires: retires }
+    }
+    const cree = !secteur
+    if (!secteur) {
+      const id = secteurs.idSecteur(nom)
+      if (!id) throw new Error('Nom de secteur invalide.')
+      secteur = { id, nom: String(nom).trim(), coefMateriel: 1 }
+      config.liste.push(secteur)
+    }
+    if (nouveauNom) secteur.nom = String(nouveauNom).trim()
+    if (coefMateriel !== undefined) {
+      if (secteur.id === config.reference && coefMateriel !== 1) throw new Error(`${secteur.nom} est le secteur de reference : son coefficient reste 1.`)
+      secteur.coefMateriel = coefMateriel
+    }
+    if (marge !== undefined) { if (marge === null) delete secteur.marge; else secteur.marge = marge }
+    if (taux !== undefined) { if (taux === null) delete secteur.taux; else secteur.taux = taux }
+    db.meta = { ...db.meta, secteurs: config }
+    return { cree, secteur: { ...secteur, marge: secteurs.margeSecteur(secteur, DEFAULT_MARGE), taux: secteurs.tauxSecteur(secteur, DEFAULT_TAUX) } }
   })
 }
 
@@ -506,6 +608,10 @@ function safe(handler) {
   }
 }
 
+const SECTEUR_PARAM = z.string().optional().describe(
+  'Secteur du chantier (ex. "Paris", "Monaco") : prix d\'achat, marge et taux de ce secteur. Absent = secteur de reference (Nice). '
+  + 'Si l\'utilisateur parle d\'un chantier situe ailleurs qu\'a Nice, le preciser (voir nexus_secteurs).')
+
 function creerServeur() {
 const server = new McpServer(
   { name: 'nexus', version: pkg.version },
@@ -514,6 +620,8 @@ const server = new McpServer(
       'NEXUS : base de prix HT (EUR) de composants electriques. '
       + 'Utiliser nexus_search pour trouver une reference (recherche floue sur ref, libelle, mots-cles, categorie, fournisseur), '
       + 'nexus_get_item pour le detail et l\'historique, nexus_cable_price pour chiffrer un cable (materiel x marge + temps de pose x taux horaire). '
+      + 'Les prix dependent du secteur du chantier (Nice = reference, Monaco, Lyon, Paris...) : passer le parametre secteur des que le lieu du chantier est connu, '
+      + 'et le demander s\'il influe sur le chiffrage (nexus_secteurs liste les secteurs). Chaque reponse indique le secteur utilise. '
       + nfc15100.INSTRUCTIONS + ' '
       + normes.INSTRUCTIONS + ' '
       + htaSchneider.INSTRUCTIONS,
@@ -528,38 +636,70 @@ server.registerTool('nexus_search', {
     category: z.string().optional().describe('Filtre sur la categorie (contient)'),
     supplier: z.string().optional().describe('Filtre sur le fournisseur (contient)'),
     limit: z.number().int().min(1).max(200).optional().describe('Nombre max de resultats (defaut 20, max 200)'),
+    secteur: SECTEUR_PARAM,
   },
   annotations: { readOnlyHint: true },
-}, safe(({ query, category, supplier, limit }) => {
+}, safe(({ query, category, supplier, limit, secteur }) => {
+  const ctx = resoudreSecteur(secteur)
   const { total, results } = searchItems(query, { category, supplier, limit: limit || 20 })
-  return ok({ total, shown: results.length, results: results.map((r) => summarize(r.item, r.score)) })
+  return ok({ secteur: ctx.secteur.nom, total, shown: results.length, results: results.map((r) => summarize(r.item, r.score, ctx)) })
 }))
 
 server.registerTool('nexus_get_item', {
   title: 'Detail d\'une reference',
-  description: 'Fiche complete d\'une reference (correspondance exacte, insensible a la casse), avec mots-cles et historique des prix.',
+  description: 'Fiche complete d\'une reference (correspondance exacte, insensible a la casse), avec mots-cles, historique des prix '
+    + 'et prix d\'achat dans chaque secteur (prixParSecteur : prix precis saisi ou prix de reference x coefficient).',
   inputSchema: { ref: z.string().describe('Reference exacte') },
   annotations: { readOnlyHint: true },
 }, safe(({ ref }) => {
   const item = findByRef(ref)
   if (!item) return fail(`Reference introuvable : ${ref}. Essayer nexus_search.`)
-  return ok(item)
+  const { config } = resoudreSecteur()
+  const prixParSecteur = config.liste.map((x) => {
+    const p = secteurs.prixAchat(item, x, config)
+    return { secteur: x.nom, prix: p.prix, source: p.source }
+  })
+  return ok({ ...item, prixParSecteur })
 }))
 
 server.registerTool('nexus_get_items', {
   title: 'Prix de plusieurs references',
   description: 'Renvoie le prix de plusieurs references exactes en une fois (pour chiffrer une liste).',
-  inputSchema: { refs: z.array(z.string()).min(1).max(500).describe('Liste de references') },
+  inputSchema: { refs: z.array(z.string()).min(1).max(500).describe('Liste de references'), secteur: SECTEUR_PARAM },
   annotations: { readOnlyHint: true },
-}, safe(({ refs }) => {
+}, safe(({ refs, secteur }) => {
+  const ctx = resoudreSecteur(secteur)
   const found = []
   const missing = []
   for (const ref of refs) {
     const item = findByRef(ref)
-    if (item) found.push(summarize(item))
+    if (item) found.push(summarize(item, null, ctx))
     else missing.push(ref)
   }
-  return ok({ found, missing })
+  return ok({ secteur: ctx.secteur.nom, found, missing })
+}))
+
+server.registerTool('nexus_secteurs', {
+  title: 'Secteurs de chantier',
+  description: 'Liste les secteurs geographiques (ex. Nice, Monaco, Lyon, Paris) et leurs reglages : coefficient sur les prix materiel, '
+    + 'coefficient de marge et taux horaire de pose. Le secteur de reference est celui des prix de la base. '
+    + 'Prix d\'achat dans un secteur = prix precis saisi pour ce secteur s\'il existe, sinon prix de reference x coefficient.',
+  inputSchema: {},
+  annotations: { readOnlyHint: true },
+}, safe(() => {
+  const { db } = loadDb()
+  const config = secteurs.secteursDe(db)
+  const nbPrecis = (id) => db.items.filter((i) => i.prixSecteurs && i.prixSecteurs[id] > 0).length
+  return ok({
+    reference: secteurs.secteurReference(config).nom,
+    configure: Boolean(db.meta && db.meta.secteurs),
+    secteurs: config.liste.map((x) => ({
+      id: x.id, nom: x.nom, coefMateriel: x.coefMateriel,
+      marge: secteurs.margeSecteur(x, DEFAULT_MARGE), margeParDefaut: x.marge === undefined,
+      taux_eur_h: secteurs.tauxSecteur(x, DEFAULT_TAUX), tauxParDefaut: x.taux === undefined,
+      referencesAvecPrixPrecis: x.id === config.reference ? undefined : nbPrecis(x.id),
+    })),
+  })
 }))
 
 server.registerTool('nexus_overview', {
@@ -592,9 +732,10 @@ server.registerTool('nexus_overview', {
 server.registerTool('nexus_cable_types', {
   title: 'Types et sections de cables',
   description: 'Liste les types de cables (ex. "U1000 R2V") et leurs sections disponibles dans la base, tels qu\'utilises par le calculateur.',
-  inputSchema: { type: z.string().optional().describe('Si fourni, detaille les sections et references de ce type') },
+  inputSchema: { type: z.string().optional().describe('Si fourni, detaille les sections et references de ce type'), secteur: SECTEUR_PARAM },
   annotations: { readOnlyHint: true },
-}, safe(({ type }) => {
+}, safe(({ type, secteur }) => {
+  const ctx = resoudreSecteur(secteur)
   const map = buildCableTypeMap()
   if (!type) {
     return ok(Object.keys(map).sort().map((t) => ({ type: t, sections: Object.keys(map[t]) })))
@@ -602,8 +743,8 @@ server.registerTool('nexus_cable_types', {
   const key = findMapKey(map, type)
   if (!key) return fail(`Type inconnu : ${type}. Types disponibles : ${Object.keys(map).sort().join(', ')}`)
   const sections = {}
-  for (const [section, items] of Object.entries(map[key])) sections[section] = items.map((i) => summarize(i))
-  return ok({ type: key, sections })
+  for (const [section, items] of Object.entries(map[key])) sections[section] = items.map((i) => summarize(i, null, ctx))
+  return ok({ secteur: ctx.secteur.nom, type: key, sections })
 }))
 
 server.registerTool('nexus_cable_price', {
@@ -619,19 +760,21 @@ server.registerTool('nexus_cable_price', {
     composition: z.string().optional().describe('Liaison multi-cables, ex. "4x3x1x240 + PE 240" ou "3x1x150 + 1x95 N"'),
     count: z.number().int().min(1).optional().describe('Nombre de cables identiques en parallele (defaut 1, ignore avec composition)'),
     ref: z.string().optional().describe('Reference precise (section seule ; sinon la premiere hors conditionnement TGL/T500/...)'),
-    marge: z.number().positive().optional().describe(`Coefficient de marge (defaut ${DEFAULT_MARGE})`),
-    taux: z.number().nonnegative().optional().describe(`Taux horaire de pose EUR/h (defaut ${DEFAULT_TAUX})`),
+    marge: z.number().positive().optional().describe(`Coefficient de marge (defaut : celui du secteur, sinon ${DEFAULT_MARGE})`),
+    taux: z.number().nonnegative().optional().describe(`Taux horaire de pose EUR/h (defaut : celui du secteur, sinon ${DEFAULT_TAUX})`),
     qty: z.number().nonnegative().optional().describe('Longueur de la liaison en metres (defaut 1)'),
+    secteur: SECTEUR_PARAM,
   },
   annotations: { readOnlyHint: true },
-}, safe(({ type, section, composition, count, ref, marge, taux, qty }) => {
+}, safe(({ type, section, composition, count, ref, marge, taux, qty, secteur }) => {
   const map = buildCableTypeMap()
   const typeKey = findMapKey(map, type)
   if (!typeKey) return fail(`Type inconnu : ${type}. Voir nexus_cable_types.`)
   if (!section && !composition) return fail('Indiquer section ou composition.')
 
-  const m = marge ?? DEFAULT_MARGE
-  const t = taux ?? DEFAULT_TAUX
+  const ctx = resoudreSecteur(secteur)
+  const m = marge ?? secteurs.margeSecteur(ctx.secteur, DEFAULT_MARGE)
+  const t = taux ?? secteurs.tauxSecteur(ctx.secteur, DEFAULT_TAUX)
   const q = qty ?? 1
   const round = (v) => Math.round(v * 10000) / 10000
   const sectionKeyFor = (cores, sec) => Object.keys(map[typeKey]).find((k) => {
@@ -649,7 +792,8 @@ server.registerTool('nexus_cable_price', {
       item = items.find((i) => !COND_RE.test(i.name)) || items[0]
     }
     const tps = resolveTpsPose(sectionKey)
-    const ptMat = item.price * m
+    const achat = secteurs.prixAchat(item, ctx.secteur, ctx.config)
+    const ptMat = achat.prix * m
     const ptPose = tps ? tps.tps * t : null
     const prixPose = ptPose !== null ? ptMat + ptPose : null
     return {
@@ -658,7 +802,8 @@ server.registerTool('nexus_cable_price', {
       nbCables: n,
       ref: item.ref,
       name: item.name,
-      prixAchat_eur_ml: item.price,
+      prixAchat_eur_ml: achat.prix,
+      ...(achat.source !== 'reference' ? { sourcePrixAchat: achat.source, prixReference_eur_ml: item.price } : {}),
       ptMateriel_eur_ml: round(ptMat),
       tpsPose_h_ml: tps ? tps.tps : null,
       tpsPoseEstime: tps ? tps.estimated : undefined,
@@ -666,7 +811,7 @@ server.registerTool('nexus_cable_price', {
       prixPose_eur_ml: prixPose !== null ? round(prixPose) : null,
       prixPoseLiaison_eur_ml: prixPose !== null ? round(prixPose * n) : null,
       tpsPoseLiaison_h_ml: tps ? round(tps.tps * n) : null,
-      alternatives: wantedRef ? undefined : items.filter((i) => i !== item).map((i) => ({ ref: i.ref, name: i.name, price: i.price })),
+      alternatives: wantedRef ? undefined : items.filter((i) => i !== item).map((i) => ({ ref: i.ref, name: i.name, price: secteurs.prixAchat(i, ctx.secteur, ctx.config).prix })),
     }
   }
 
@@ -689,6 +834,7 @@ server.registerTool('nexus_cable_price', {
   const perMl = groups.reduce((sum, g) => sum + (g.prixPoseLiaison_eur_ml ?? g.ptMateriel_eur_ml * g.nbCables), 0)
   const tpsMl = groups.reduce((sum, g) => sum + (g.tpsPoseLiaison_h_ml ?? 0), 0)
   return ok({
+    secteur: ctx.secteur.nom,
     type: typeKey,
     composition: composition || undefined,
     marge: m,
@@ -722,11 +868,13 @@ if (ALLOW_WRITE) {
     inputSchema: {
       ref: z.string().describe('Reference exacte'),
       price: z.number().nonnegative().describe('Nouveau prix HT en EUR'),
+      secteur: z.string().optional().describe('Secteur de ce prix (ex. "Paris") : enregistre comme prix precis du secteur, '
+        + 'prioritaire sur son coefficient. Absent = prix de reference (Nice).'),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-  }, safe(({ ref, price }) => {
-    const res = updatePrice(ref, price)
-    return ok({ ref: res.item.ref, name: res.item.name, before: res.before, after: res.after })
+  }, safe(({ ref, price, secteur }) => {
+    const res = updatePrice(ref, price, secteur)
+    return ok({ ref: res.item.ref, name: res.item.name, secteur: res.secteur, before: res.before, after: res.after })
   }))
   server.registerTool('nexus_upsert_items', {
     title: 'Integrer des prix',
@@ -743,12 +891,16 @@ if (ALLOW_WRITE) {
         category: z.string().optional(),
         supplier: z.string().optional(),
         keywords: z.array(z.string()).optional(),
+        prixSecteurs: z.record(z.string(), z.number().positive().nullable()).optional()
+          .describe('Prix precis par secteur, ex. { "Paris": 1.62 } ; null retire le prix precis (retour au coefficient)'),
       })).min(1).max(5000),
+      secteur: z.string().optional().describe('Si les prix fournis (price) sont ceux d\'un secteur, ex. un tarif "Paris" : '
+        + 'ils sont enregistres comme prix precis de ce secteur, sans toucher au prix de reference (Nice).'),
       dryRun: z.boolean().optional().describe('true = simulation sans ecrire (defaut false)'),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
-  }, safe(({ items, dryRun }) => {
-    const res = upsertItems(items, !!dryRun)
+  }, safe(({ items, secteur, dryRun }) => {
+    const res = upsertItems(items, !!dryRun, secteur)
     return ok({
       dryRun: res.dryRun,
       counts: { added: res.added.length, updated: res.updated.length, unchanged: res.unchanged.length },
@@ -757,6 +909,22 @@ if (ALLOW_WRITE) {
       unchanged: res.unchanged.slice(0, 100),
     })
   }))
+  server.registerTool('nexus_set_secteur', {
+    title: 'Regler un secteur',
+    description: 'Cree ou modifie un secteur de chantier (coefficient sur les prix materiel, coefficient de marge, taux horaire de pose), ou le supprime. '
+      + 'Montrer d\'abord a l\'utilisateur les valeurs qui vont changer (nexus_secteurs) et n\'ecrire qu\'apres son accord. '
+      + 'Le secteur de reference (Nice) garde le coefficient 1. Supprimer un secteur retire aussi ses prix precis. '
+      + 'Prend le verrou admin le temps de l\'ecriture et sauvegarde la base.',
+    inputSchema: {
+      nom: z.string().min(1).describe('Secteur a creer ou modifier (nom ou identifiant), ex. "Paris"'),
+      nouveauNom: z.string().optional().describe('Renommer le secteur'),
+      coefMateriel: z.number().positive().optional().describe('Coefficient applique aux prix de reference, ex. 1.08 pour +8 %'),
+      marge: z.number().positive().nullable().optional().describe('Coefficient de marge du secteur ; null = valeur par defaut'),
+      taux: z.number().nonnegative().nullable().optional().describe('Taux horaire de pose EUR/h ; null = valeur par defaut'),
+      supprimer: z.boolean().optional().describe('true = supprimer le secteur'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true },
+  }, safe((args) => ok(setSecteur(args))))
   server.registerTool('nexus_delete_items', {
     title: 'Supprimer des references',
     description: `Supprime des references de la base (${MAX_DELETE} max par appel). `

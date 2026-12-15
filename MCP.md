@@ -15,6 +15,14 @@ NEXUS inclut un serveur MCP (`electron/mcp-server.cjs`) qui donne à Claude (Cla
 | `nexus_update_price` | *(optionnel)* Modifie le prix d'une référence — voir « Écriture » plus bas |
 | `nexus_upsert_items` | *(optionnel)* Intègre des prix en masse : ajoute les nouvelles références, met à jour les existantes, avec mode simulation (`dryRun`) |
 | `nexus_delete_items` | *(optionnel)* Supprime des références (50 max par appel), avec mode simulation (`dryRun`) |
+| `nexus_secteurs` | Secteurs de chantier (Nice = référence, Monaco, Lyon, Paris…) : coefficient matériel, marge, taux horaire |
+| `nexus_set_secteur` | *(optionnel)* Crée, règle ou supprime un secteur |
+
+### Secteurs de chantier (depuis 0.5.3)
+
+Les prix dépendent du secteur du chantier. Les outils de prix (`nexus_search`, `nexus_get_items`, `nexus_cable_types`, `nexus_cable_price`) prennent un paramètre `secteur` (ex. `"Paris"`) ; sans lui, c'est le secteur de référence (Nice). Prix d'achat dans un secteur : **prix précis** saisi pour ce secteur s'il existe, sinon prix de référence × **coefficient** du secteur. `nexus_cable_price` prend aussi la marge et le taux horaire du secteur. `nexus_get_item` donne le prix dans chaque secteur.
+
+Écrire des prix d'un secteur : `nexus_update_price` ou `nexus_upsert_items` avec `secteur: "Paris"` (les prix fournis deviennent les prix précis de Paris, le prix de Nice ne bouge pas), ou `prixSecteurs: { "Paris": 1.62 }` par référence (`null` = retour au coefficient). Exemple : « voici le tarif de notre fournisseur à Paris, intègre-le pour le secteur Paris ».
 
 ## Module NF C 15-100 (outils `nexus_nfc_*`)
 

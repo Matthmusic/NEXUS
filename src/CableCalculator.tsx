@@ -6,6 +6,7 @@ import TableDesPrix from './components/calc/TableDesPrix'
 import DevisPanel from './components/calc/DevisPanel'
 import SessionsPanel from './components/calc/SessionsPanel'
 import CablePrixImportModal from './components/modals/CablePrixImportModal'
+import { margeSecteur, prixAchat, tauxSecteur } from './secteurs'
 
 const SESSIONS_KEY = 'nexus-calc-sessions'
 const STATE_KEY = 'nexus-calc-state'
@@ -106,6 +107,10 @@ interface Props {
   isAdmin: boolean
   onDbChange: (db: PriceDatabase) => void
   onToast: (type: 'info' | 'error' | 'warn', message: string) => void
+  /** Secteur du chantier : prix d'achat du secteur, marge et taux par defaut du secteur */
+  secteur: Secteur
+  secteursCfg: SecteursConfig
+  onSecteurChange: (id: string) => void
 }
 
 function compact(s: string) {
@@ -225,7 +230,7 @@ function ComboField({
   )
 }
 
-export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, onToast }: Props) {
+export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, onToast, secteur, secteursCfg, onSecteurChange }: Props) {
   const initialState = useMemo(() => {
     const restored = loadPersistedState()
     if (restored.corrSection && restored.corrCalcIdx === null) {
@@ -285,7 +290,7 @@ export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, 
   const corrRef = useMemo(() => currentSectionItems.find((item) => item.ref === corrRefRef) ?? null, [corrRefRef, currentSectionItems])
 
   const corrCalcCable = corrCalcIdx !== null ? CABLES[corrCalcIdx] : null
-  const corrPrixAchat = corrRef?.price ?? null
+  const corrPrixAchat = corrRef ? prixAchat(corrRef, secteur, secteursCfg).prix : null
   // Temps de pose d'un cable : tableau (ou choix manuel), sinon formule.
   const corrTpsInfo = corrCalcCable !== null
     ? { tps: corrCalcCable.tps_pose, estimated: false }
@@ -314,6 +319,20 @@ export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, 
   useEffect(() => {
     persistCalcState({ corrType, corrSection, corrRefRef, corrCalcIdx, corrMarge, corrTaux, corrQty, corrCount })
   }, [corrCalcIdx, corrCount, corrMarge, corrQty, corrRefRef, corrSection, corrTaux, corrType])
+
+  const secteurKey = `${secteur.id}|${secteur.marge ?? ''}|${secteur.taux ?? ''}`
+  const prevSecteurKey = useRef(secteurKey)
+  const sessionLoading = useRef(false)
+  useEffect(() => {
+    if (prevSecteurKey.current === secteurKey) return
+    const changedSector = prevSecteurKey.current.split('|')[0] !== secteur.id
+    prevSecteurKey.current = secteurKey
+    if (sessionLoading.current) { sessionLoading.current = false; return }
+    setCorrMarge(margeSecteur(secteur, DEFAULT_MARGE))
+    setCorrTaux(tauxSecteur(secteur, DEFAULT_TAUX))
+    if (changedSector && devisLines.length > 0) onToast('info', `Secteur ${secteur.nom} : les lignes déjà au devis gardent leurs prix.`)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secteurKey])
 
   function handleCorrTypeChange(type: string) {
     setCorrType(type)
@@ -352,18 +371,20 @@ export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, 
   function buildDevisLine(id: number, section: string, count: number, item: PriceItem, tps: number, estimated: boolean, role?: string | null): DevisLine {
     const prefix = count > 1 ? `${count} x ` : ''
     const suffix = [role, estimated ? 'tps pose estime' : null].filter(Boolean).join(', ')
+    const achat = prixAchat(item, secteur, secteursCfg).prix
     return {
       id,
       label: `${prefix}${corrType} ${section}${suffix ? ` (${suffix})` : ''}`,
       refRef: item.ref,
-      prixAchat: item.price * count,
+      prixAchat: achat * count,
       marge: corrMarge,
-      ptMat: item.price * corrMarge * count,
+      ptMat: achat * corrMarge * count,
       tpsPose: tps * count,
       taux: corrTaux,
       ptPose: tps * corrTaux * count,
-      prixPose: (item.price * corrMarge + tps * corrTaux) * count,
+      prixPose: (achat * corrMarge + tps * corrTaux) * count,
       qty: corrQty,
+      secteur: secteur.nom,
     }
   }
 
@@ -417,9 +438,9 @@ export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, 
   async function handleExportDevis() {
     if (devisLines.length === 0) return
     const rows: (string | number)[][] = [
-      ['Designation', 'Reference', 'Prix achat (EUR/ml)', 'Coeff marge', 'PT Mat (EUR/ml)', 'Tps pose (h/ml)', 'Taux (EUR/h)', 'PT Pose (EUR/ml)', 'Prix pose (EUR/ml)', 'Qte (ml)', 'Total (EUR)'],
-      ...devisLines.map((line) => [line.label, line.refRef, line.prixAchat, line.marge, line.ptMat, line.tpsPose, line.taux, line.ptPose, line.prixPose, line.qty, line.prixPose * line.qty]),
-      ['TOTAL', '', '', '', '', '', '', '', '', devisLines.reduce((sum, line) => sum + line.qty, 0), devisLines.reduce((sum, line) => sum + line.prixPose * line.qty, 0)],
+      ['Designation', 'Reference', 'Secteur', 'Prix achat (EUR/ml)', 'Coeff marge', 'PT Mat (EUR/ml)', 'Tps pose (h/ml)', 'Taux (EUR/h)', 'PT Pose (EUR/ml)', 'Prix pose (EUR/ml)', 'Qte (ml)', 'Total (EUR)'],
+      ...devisLines.map((line) => [line.label, line.refRef, line.secteur ?? '', line.prixAchat, line.marge, line.ptMat, line.tpsPose, line.taux, line.ptPose, line.prixPose, line.qty, line.prixPose * line.qty]),
+      ['TOTAL', '', '', '', '', '', '', '', '', '', devisLines.reduce((sum, line) => sum + line.qty, 0), devisLines.reduce((sum, line) => sum + line.prixPose * line.qty, 0)],
     ]
     await window.api.exportSheet({ rows, filename: 'devis-cables.xlsx' })
   }
@@ -437,6 +458,7 @@ export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, 
       corrTaux,
       corrQty,
       corrCount,
+      secteur: secteur.id,
     }, ...sessions.filter((session) => session.name !== name)].slice(0, 10)
     setSessions(next)
     persistSessions(next)
@@ -444,6 +466,11 @@ export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, 
   }
 
   function handleLoadSession(session: CalcSession) {
+    // Le secteur de la session revient, avec la marge et le taux enregistres (pas ceux du secteur)
+    if (session.secteur && session.secteur !== secteur.id && secteursCfg.liste.some((s) => s.id === session.secteur)) {
+      sessionLoading.current = true
+      onSecteurChange(session.secteur)
+    }
     setCorrType(session.corrType)
     setCorrSection(session.corrSection)
     setCorrRefRef(session.corrRefRef)
@@ -549,7 +576,7 @@ export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, 
               <div style={{ fontSize: 11, fontWeight: 700, color: '#fb923c', textTransform: 'uppercase', letterSpacing: '0.12em', marginBottom: 12 }}>Fourniture</div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ color: '#9aa5c1', fontSize: 13 }}>Prix achat</span>
+                  <span style={{ color: '#9aa5c1', fontSize: 13 }}>Prix achat ({secteur.nom})</span>
                   <span style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600, color: '#f8fafc' }}>{corrPrixAchat !== null ? `${corrPrixAchat.toFixed(4)} EUR/ml${corrCount > 1 ? ` x ${corrCount}` : ''}` : '-'}</span>
                 </div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -670,7 +697,7 @@ export default function CableCalculator({ db, currentUser, isAdmin, onDbChange, 
         />
       )}
 
-      <TableDesPrix />
+      <TableDesPrix secteur={secteur} />
 
       {showCableImport && db && currentUser && (
         <CablePrixImportModal

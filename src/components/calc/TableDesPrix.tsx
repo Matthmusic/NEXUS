@@ -1,13 +1,20 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { CABLES } from './cableData'
 import { thS, tdS } from './styles'
 import type { Overrides } from './types'
 
-export default function TableDesPrix() {
+// Prix materiel du tableau x coefficient du secteur du chantier ; marge et taux globaux = ceux du secteur s'il en a.
+export default function TableDesPrix({ secteur }: { secteur: Secteur }) {
+  const coef = secteur.coefMateriel
   const [overrides, setOverrides] = useState<Overrides>({})
   const [useGlobal, setUseGlobal] = useState(false)
-  const [globalMarge, setGlobalMarge] = useState(1.4)
-  const [globalTaux, setGlobalTaux] = useState(50)
+  const [globalMarge, setGlobalMarge] = useState(secteur.marge ?? 1.4)
+  const [globalTaux, setGlobalTaux] = useState(secteur.taux ?? 50)
+  useEffect(() => {
+    setGlobalMarge(secteur.marge ?? 1.4)
+    setGlobalTaux(secteur.taux ?? 50)
+    setUseGlobal(secteur.marge !== undefined || secteur.taux !== undefined)
+  }, [secteur.id, secteur.marge, secteur.taux])
   const [qty, setQty] = useState(1)
   const [search, setSearch] = useState('')
   const [catFilter, setCatFilter] = useState('')
@@ -38,7 +45,7 @@ export default function TableDesPrix() {
   function calc(idx: number) {
     const cable = CABLES[idx]
     const { marge, taux } = getEffective(idx)
-    const ptMat = cable.pu_materiel_eur_ml * marge
+    const ptMat = cable.pu_materiel_eur_ml * coef * marge
     const ptPose = cable.tps_pose * taux
     return { marge, taux, ptMat, ptPose, total: ptMat + ptPose }
   }
@@ -89,7 +96,7 @@ export default function TableDesPrix() {
     ]
     const rows = CABLES.map((c, i) => {
       const { marge, taux, ptMat, ptPose, total } = calc(i)
-      return [c.designation, c.categorie, c.pu_materiel_eur_ml, marge.toFixed(2), ptMat.toFixed(4),
+      return [c.designation, c.categorie, Number((c.pu_materiel_eur_ml * coef).toFixed(4)), marge.toFixed(2), ptMat.toFixed(4),
         c.tps_pose, taux.toFixed(2), ptPose.toFixed(2), total.toFixed(2), (total * qty).toFixed(2)]
     })
     const csv = [headers, ...rows].map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(';')).join('\n')
@@ -218,7 +225,7 @@ export default function TableDesPrix() {
                         onMouseLeave={(e) => (e.currentTarget.style.background = rowBg)}>
                         <td style={tdS}><strong style={{ color: '#f8fafc' }}>{c.designation}</strong></td>
                         <td style={tdS}><span style={{ fontSize: 11, color: '#8ea1ff', background: 'rgba(99,110,255,0.12)', padding: '2px 7px', borderRadius: 5 }}>{c.categorie}</span></td>
-                        <td style={{ ...tdS, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#9aa5c1' }}>{c.pu_materiel_eur_ml.toFixed(4)}</td>
+                        <td style={{ ...tdS, textAlign: 'right', fontVariantNumeric: 'tabular-nums', color: '#9aa5c1' }}>{(c.pu_materiel_eur_ml * coef).toFixed(4)}</td>
                         <td style={{ ...tdS, textAlign: 'right', cursor: 'pointer', color: hasMOv ? '#f59e0b' : '#cbd5f4', fontWeight: hasMOv ? 700 : 400 }} onClick={() => openModal(i, 'marge')} title="Cliquer pour modifier">
                           {marge.toFixed(2)}{hasMOv ? ' ✏' : ''}
                         </td>

@@ -89,6 +89,25 @@ declare global {
     updatedAt?: string
     updatedBy?: string
     history?: PriceHistoryEntry[]
+    /** Prix d'achat precis par secteur (id -> prix), prioritaire sur le coefficient du secteur */
+    prixSecteurs?: Record<string, number>
+  }
+
+  /** Secteur geographique de chantier (voir src/secteurs.ts) */
+  interface Secteur {
+    id: string
+    nom: string
+    /** Coefficient applique aux prix de reference (1 pour le secteur de reference) */
+    coefMateriel: number
+    /** Coefficient de marge du secteur (absent = defaut du calculateur) */
+    marge?: number
+    /** Taux horaire de pose EUR/h du secteur (absent = defaut du calculateur) */
+    taux?: number
+  }
+
+  interface SecteursConfig {
+    reference: string
+    liste: Secteur[]
   }
 
   interface PriceDatabase {
@@ -98,6 +117,7 @@ declare global {
       priceType: string
       updatedAt?: string
       updatedBy?: string
+      secteurs?: SecteursConfig
     }
     items: PriceItem[]
   }

@@ -20,6 +20,8 @@ export interface DevisLine {
   ptPose: number
   prixPose: number
   qty: number
+  /** Secteur du chantier au moment de l'ajout */
+  secteur?: string
 }
 
 export interface CalcSession {
@@ -32,6 +34,8 @@ export interface CalcSession {
   corrTaux: number
   corrQty: number
   corrCount?: number
+  /** Secteur du chantier (id) */
+  secteur?: string
 }
 
 export type Overrides = Record<number, { marge?: number; taux?: number }>
