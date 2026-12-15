@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>NEXUS 0.5.3</title>
+<style>
+@font-face { font-family: Sora; src: url(../assets/Sora.ttf) format('truetype'); font-weight: 100 900; }
+:root { --bg:#060913; --accent:#f59e0b; --accent2:#fb923c; --blue:#8ea1ff; --text:#f8fafc; --mute:#9aa5c1; --border:#1d2642; --green:#34d399; --red:#f43f5e; }
+* { box-sizing: border-box; }
+html, body { margin:0; width:1600px; height:900px; overflow:hidden; background:var(--bg); font-family:Sora, system-ui, sans-serif; color:var(--text); }
+.abs { position:absolute; }
+#stage { position:relative; width:1600px; height:900px; overflow:hidden;
+  background: radial-gradient(1200px at 18% 12%, rgba(111,128,255,.16), transparent 32%), radial-gradient(1000px at 76% 14%, rgba(249,150,27,.18), transparent 35%), var(--bg); }
+#grid { inset:0; background-image: linear-gradient(rgba(255,255,255,.03) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.03) 1px, transparent 1px); background-size: 48px 48px; }
+
+.headline { left:70px; top:170px; width:440px; }
+.kicker { font-size:14px; font-weight:700; letter-spacing:.16em; text-transform:uppercase; color:var(--accent); margin-bottom:14px; }
+.headline h2 { font-size:44px; line-height:1.1; margin:0 0 18px; font-weight:700; letter-spacing:-.02em; }
+.headline p { font-size:18.5px; line-height:1.55; color:#b4bfd6; margin:0 0 12px; }
+.headline p b { color:#fff; }
+
+/* Schéma serveur / postes */
+#net { left:560px; top:120px; width:980px; height:640px; }
+.node { width:170px; padding:14px 12px; border-radius:16px; background:rgba(15,22,42,.95); border:1px solid var(--border); text-align:center; font-size:14px; box-shadow:0 14px 40px rgba(0,0,0,.4); }
+.node .ico { font-size:30px; line-height:1; margin-bottom:8px; }
+.node small { display:block; color:var(--mute); font-size:12px; margin-top:4px; }
+.node .ok { position:absolute; right:-10px; top:-10px; background:var(--green); color:#062016; font-weight:800; font-size:12px; border-radius:99px; padding:3px 9px; }
+#server { width:230px; padding:20px; border-radius:20px; border:1px solid rgba(245,158,11,.45); box-shadow:0 0 60px rgba(245,158,11,.22), 0 14px 40px rgba(0,0,0,.5); }
+#server img { width:64px; }
+.pulse { width:16px; height:16px; margin:-8px 0 0 -8px; border-radius:50%; background:var(--accent); box-shadow:0 0 18px var(--accent); }
+.edit { font-size:12.5px; background:rgba(245,158,11,.15); color:#fcd34d; border:1px solid rgba(245,158,11,.4); border-radius:10px; padding:6px 10px; white-space:nowrap; }
+#zchip { font-size:15px; padding:10px 16px; border-radius:12px; background:rgba(244,63,94,.1); border:1px solid rgba(244,63,94,.35); color:#fda4af; }
+
+/* Fenêtre NEXUS */
+.win { width:900px; height:560px; border-radius:16px; background:rgba(8,12,26,.99); border:1px solid var(--border); box-shadow:0 30px 80px rgba(0,0,0,.55); overflow:hidden; }
+.titlebar { height:46px; display:flex; align-items:center; gap:12px; padding:0 14px; border-bottom:1px solid var(--border); font-size:13px; }
+.titlebar .logo { display:flex; align-items:center; gap:6px; font-weight:700; }
+.titlebar .logo img { width:22px; }
+.titlebar .meta { color:var(--mute); font-size:12px; }
+.titlebar .acts { margin-left:auto; display:flex; gap:6px; }
+.tbtn { font-size:11.5px; padding:5px 10px; border-radius:9px; border:1px solid var(--border); color:#cbd5e1; display:inline-flex; gap:5px; align-items:center; position:relative; white-space:nowrap; }
+.wbody { padding:22px 26px; }
+.search { display:flex; align-items:center; gap:10px; height:52px; border-radius:14px; border:1px solid var(--border-hover,#2d3a5f); background:rgba(15,22,42,.95); padding:0 16px; font-size:15px; color:#e5e9f4; }
+.search .ph { color:#4a5578; }
+.rc { display:flex; justify-content:space-between; align-items:center; padding:12px 14px; border-radius:12px; border:1px solid var(--border); background:rgba(10,15,32,.9); margin-top:10px; }
+.rc b { font-size:14px; font-weight:600; }
+.rc .meta { margin-top:5px; display:flex; gap:6px; font-size:11px; }
+.rc .meta span { padding:2px 8px; border-radius:99px; background:rgba(142,161,255,.12); color:#c7d2fe; }
+.rc .meta span.ref { background:transparent; color:var(--mute); padding-left:0; }
+.rc .price { color:var(--accent); font-weight:700; font-size:16px; }
+.rc .price small { color:var(--mute); font-weight:400; font-size:11px; }
+.ntoast { left:50%; bottom:22px; transform:translateX(-50%); padding:11px 18px; border-radius:12px; background:rgba(120,53,15,.92); border:1px solid rgba(245,158,11,.55); color:#fde68a; font-size:13px; font-weight:600; white-space:nowrap; }
+
+/* Claude */
+#claude { left:640px; top:130px; width:820px; height:600px; border-radius:18px; background:#1f1e1d; border:1px solid rgba(255,255,255,.1); box-shadow:0 30px 80px rgba(0,0,0,.55); overflow:hidden; font-size:15px; }
+#claude .hd { height:48px; display:flex; align-items:center; gap:10px; padding:0 18px; border-bottom:1px solid rgba(255,255,255,.08); color:#e7e5e4; font-weight:600; }
+#claude .star { width:22px; height:22px; border-radius:6px; background:#d97757; display:grid; place-items:center; color:#fff; font-size:13px; }
+.bubble { max-width:620px; border-radius:16px; padding:13px 16px; line-height:1.55; }
+.me { right:24px; background:#393937; color:#f5f5f4; }
+.cl { left:24px; color:#e7e5e4; max-width:720px; }
+.tool { left:24px; font-size:13px; color:#d6d3d1; border:1px solid rgba(255,255,255,.12); border-radius:10px; padding:8px 12px; display:flex; gap:8px; align-items:center; background:rgba(255,255,255,.03); }
+.tool i { width:18px; height:18px; display:inline-block; }
+
+#cursor { width:26px; height:26px; left:0; top:0; z-index:50; filter: drop-shadow(0 3px 6px rgba(0,0,0,.5)); }
+#ripple { width:46px; height:46px; margin:-23px 0 0 -23px; border-radius:50%; border:3px solid rgba(255,255,255,.85); z-index:49; opacity:0; }
+
+#intro, #outro { inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; z-index:60; background: radial-gradient(900px 600px at 50% 45%, rgba(245,158,11,.16), transparent 70%), var(--bg); }
+#intro img, #outro img { width:190px; }
+#intro h1, #outro h1 { font-size:84px; margin:18px 0 6px; font-weight:700; letter-spacing:-.02em; }
+#intro .ver { font-size:24px; color:var(--accent); font-weight:700; letter-spacing:.14em; }
+#outro .sub { font-size:23px; color:#b4bfd6; margin-top:18px; }
+.chips { display:flex; gap:12px; margin-top:34px; }
+.chip { font-size:17px; font-weight:600; padding:10px 18px; border-radius:99px; background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.12); }
+
+.sbar { display:flex; align-items:center; gap:8px; padding:9px 12px; border-radius:12px; border:1px solid rgba(245,158,11,.35); background:rgba(245,158,11,.06); font-size:12.5px; margin-bottom:14px; }
+.sbar b { font-weight:600; margin-right:4px; }
+.sb { padding:5px 11px; border-radius:9px; border:1px solid var(--border); color:#9aa5c1; font-weight:600; font-size:12px; position:relative; }
+.sb.on { background:var(--accent); color:#0b0f1e; border-color:var(--accent); }
+.sinfo { color:#9aa5c1; font-size:11.5px; margin-left:6px; position:relative; height:16px; width:330px; }
+.sinfo span { position:absolute; left:0; top:0; white-space:nowrap; }
+.pv { position:relative; display:inline-block; width:150px; height:22px; text-align:right; }
+.pv > span { position:absolute; right:0; top:0; white-space:nowrap; }
+.tag { font-size:11px; color:var(--mute); font-weight:400; }
+.calcbox { display:flex; justify-content:space-between; align-items:center; margin-top:14px; padding:14px 16px; border-radius:14px; border:1px solid rgba(245,158,11,.45); background:rgba(245,158,11,.05); }
+.calcbox .big { font-size:34px; font-weight:700; color:var(--accent); position:relative; width:150px; height:44px; text-align:right; }
+.calcbox .big span { position:absolute; right:0; top:0; }
+.fiche { left:980px; top:150px; width:380px; border-radius:16px; background:rgba(8,12,26,.99); border:1px solid var(--border); box-shadow:0 30px 80px rgba(0,0,0,.55); padding:18px; font-size:13px; }
+.fiche .lab { color:#8ea1ff; font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; margin:12px 0 6px; }
+.fiche .in { height:36px; border-radius:10px; border:1px solid var(--border); background:rgba(15,22,42,.95); display:flex; align-items:center; padding:0 12px; color:#e5e9f4; position:relative; }
+.fiche .ph { color:#4a5578; }
+.srow { display:flex; align-items:center; gap:10px; margin-bottom:8px; }
+.srow span.n { width:70px; color:var(--mute); }
+.srow .in { flex:1; }
+#mod { left:620px; top:190px; width:820px; border-radius:16px; background:rgba(8,12,26,.99); border:1px solid var(--border); box-shadow:0 30px 80px rgba(0,0,0,.6); overflow:hidden; }
+#mod table { width:100%; border-collapse:collapse; font-size:14px; }
+#mod th { color:var(--mute); font-size:12px; text-align:left; padding:8px 12px; font-weight:600; }
+#mod td { padding:6px 12px; }
+#mod .c { height:34px; border-radius:9px; border:1px solid var(--border); background:rgba(15,22,42,.95); display:flex; align-items:center; padding:0 10px; }
+#mod .c.ph { color:#4a5578; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="grid" class="abs"></div>
+
+  <div id="hA" class="abs headline"><div class="kicker">Nouveau</div><h2>Le secteur du chantier</h2><p>Nice, Monaco, Lyon ou Paris : choisissez où est le chantier, en haut de NEXUS.</p><p>Les <b>prix matériel</b>, la <b>marge</b> et le <b>taux horaire</b> suivent le secteur. Nice reste la référence.</p></div>
+  <div id="hB" class="abs headline"><div class="kicker">Base de prix</div><h2>Prix précis ou coefficient</h2><p>Chaque secteur a un <b>coefficient</b> appliqué aux prix de Nice.</p><p>Un <b>prix saisi pour un secteur</b> passe avant le coefficient, référence par référence.</p></div>
+  <div id="hC" class="abs headline"><div class="kicker">Claude</div><h2>Claude connaît les secteurs</h2><p>Un tarif reçu pour Paris ? Claude l'enregistre comme <b>prix Paris</b>, sans toucher aux prix de Nice.</p><p>Et il chiffre dans le bon secteur.</p></div>
+  <div id="hD" class="abs headline"><div class="kicker">Admin</div><h2>Réglages des secteurs</h2><p>Coefficient, marge et taux horaire de chaque secteur, dans <b>Régler les secteurs</b>.</p><p>On peut aussi ajouter un secteur, par exemple Marseille.</p></div>
+
+  <!-- Fenêtre NEXUS (scène A) -->
+  <div id="win" class="abs win" style="left:600px;top:120px;height:620px">
+    <div class="titlebar"><span class="logo"><img src="../assets/nexus-logo.svg" alt="">NEXUS</span><span class="meta">12 480 réf. · Sandro</span>
+      <span class="acts"><span class="tbtn">↻ v0.5.3</span><span class="tbtn">▶ Quoi de neuf</span><span class="tbtn">✦ Claude</span></span>
+    </div>
+    <div class="wbody">
+      <div class="sbar"><span style="color:var(--accent)">⌖</span><b>Secteur du chantier</b>
+        <span id="bNice" class="sb">Nice</span><span class="sb">Monaco</span><span class="sb">Lyon</span><span id="bParis" class="sb">Paris</span>
+        <span class="sinfo"><span id="i1">prix de référence · marge 1,4 · 50 €/h</span><span id="i2">matériel ×1,1 · marge 1,5 · 62 €/h</span></span>
+      </div>
+      <div class="calcbox"><div><div style="font-size:12px;color:#9aa5c1;letter-spacing:.1em">PRIX POSÉ · U1000 R2V 3G2,5</div><div style="font-size:12px;color:#9aa5c1;margin-top:4px">fourniture + pose, au mètre</div></div>
+        <div class="big"><span id="pp1">5,80 €</span><span id="pp2">7,47 €</span></div></div>
+      <div class="search" style="margin-top:14px">🔍 <span style="color:#e5e9f4">u1000 r2v</span></div>
+      <div class="rc"><div><b>Câble U1000 R2V 3G2,5</b><div class="meta"><span class="ref">U1000R2V-3G2.5</span><span>Câbles</span></div></div>
+        <div class="price"><span class="pv"><span id="a1">2,00 € <small>/m</small></span><span id="a2">2,50 € <small>/m</small> <span class="tag">prix Paris</span></span></span></div></div>
+      <div class="rc"><div><b>Câble U1000 R2V 3G1,5</b><div class="meta"><span class="ref">U1000R2V-3G1.5</span><span>Câbles</span></div></div>
+        <div class="price"><span class="pv"><span id="b1">1,00 € <small>/m</small></span><span id="b2">1,10 € <small>/m</small> <span class="tag">×1,1</span></span></span></div></div>
+      <div class="rc"><div><b>Prise 2P+T</b><div class="meta"><span class="ref">PRISE-2PT</span><span>Appareillage</span></div></div>
+        <div class="price"><span class="pv"><span id="c1">5,00 € <small>/u</small></span><span id="c2">5,50 € <small>/u</small> <span class="tag">×1,1</span></span></span></div></div>
+    </div>
+  </div>
+
+  <!-- Fiche (scène B) -->
+  <div id="fiche" class="abs fiche" style="left:620px;top:140px;width:520px">
+    <div style="color:#8ea1ff;font-size:11px;font-weight:700;letter-spacing:.12em">MODE ADMIN</div>
+    <div style="font-size:18px;font-weight:700;margin-top:4px">Câble U1000 R2V 3G2,5</div>
+    <div class="lab">Prix HT (Nice, référence)</div><div class="in">2,00</div>
+    <div class="lab">Prix précis par secteur (vide = coefficient)</div>
+    <div class="srow"><span class="n">Monaco</span><div class="in"><span class="ph">2,10 € (×1,05)</span></div></div>
+    <div class="srow"><span class="n">Lyon</span><div class="in"><span class="ph">2,04 € (×1,02)</span></div></div>
+    <div class="srow"><span class="n">Paris</span><div id="parisIn" class="in"><span id="parisPh" class="ph">2,20 € (×1,1)</span><span id="parisTyped" class="abs" style="left:12px"></span></div></div>
+    <div id="ficheNote" style="margin-top:14px;font-size:12.5px;color:#fcd34d;background:rgba(245,158,11,.1);border:1px solid rgba(245,158,11,.35);border-radius:10px;padding:8px 12px">À Paris, cette référence coûtera 2,50 € (prix précis) au lieu de 2,20 € (coefficient).</div>
+  </div>
+
+  <!-- Claude (scène C) -->
+  <div id="claude" class="abs">
+    <div class="hd"><span class="star">✳</span>Claude</div>
+    <div id="qB" class="abs bubble me" style="top:76px">Voici le tarif de notre fournisseur à Paris (fichier joint). Intègre-le pour le secteur Paris.</div>
+    <div id="tB" class="abs tool" style="top:184px"><i style="background:url(../assets/nexus-logo.svg) center/contain no-repeat"></i>NEXUS · intégrer des prix · secteur Paris</div>
+    <div id="aB" class="abs bubble cl" style="top:236px">C'est fait : <b>128 prix Paris</b> enregistrés. Les prix de Nice ne changent pas ; les autres références restent au coefficient de Paris (×1,1).</div>
+    <div id="q2" class="abs bubble me" style="top:360px">Et 50 m de U1000 R2V 3G2,5 posés, pour le chantier de Paris ?</div>
+    <div id="a2c" class="abs bubble cl" style="top:440px">À Paris : <b>7,47 €/m</b> posé (prix Paris 2,50 € × marge 1,5 + pose à 62 €/h), soit <b>373,50 €</b> pour 50 m.</div>
+  </div>
+
+  <!-- Réglages (scène D) -->
+  <div id="mod" class="abs">
+    <div style="display:flex;align-items:center;gap:10px;padding:14px 18px;border-bottom:1px solid var(--border)"><span style="color:var(--accent)">⌖</span><b>Secteurs de chantier</b><span style="margin-left:auto;font-size:12px;color:var(--mute)">valeurs d'exemple</span></div>
+    <div style="padding:10px 12px 16px">
+      <table><thead><tr><th>Secteur</th><th>Coef. matériel</th><th>Coef. marge</th><th>Taux horaire (€/h)</th></tr></thead>
+      <tbody>
+        <tr><td><div class="c">Nice</div></td><td style="color:var(--mute);font-size:13px">1 (référence)</td><td><div class="c ph">1,4</div></td><td><div class="c ph">50</div></td></tr>
+        <tr><td><div class="c">Monaco</div></td><td><div class="c">1,05</div></td><td><div class="c ph">1,4</div></td><td><div class="c">58</div></td></tr>
+        <tr><td><div class="c">Lyon</div></td><td><div class="c">1,02</div></td><td><div class="c ph">1,4</div></td><td><div class="c ph">50</div></td></tr>
+        <tr><td><div class="c">Paris</div></td><td><div class="c">1,1</div></td><td><div class="c">1,5</div></td><td><div class="c">62</div></td></tr>
+        <tr id="rowM"><td><div class="c">Marseille</div></td><td><div class="c">1</div></td><td><div class="c ph">1,4</div></td><td><div class="c ph">50</div></td></tr>
+      </tbody></table>
+    </div>
+  </div>
+
+  <img id="cursor" class="abs" src="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 2 L4 19 L8.5 15 L11.5 22 L14.5 20.7 L11.6 14 L18 14 Z' fill='white' stroke='black' stroke-width='1.3' stroke-linejoin='round'/></svg>" alt="">
+  <div id="ripple" class="abs"></div>
+
+  <div id="intro" class="abs"><img id="iLogo" src="../assets/nexus-logo.svg" alt="" style="width:300px"><h1 id="iTitle" style="display:none"></h1><div id="iVer" class="ver">NOUVEAUTÉS · VERSION 0.5.3</div>
+    <div class="chips"><span class="chip c1">Secteurs de chantier</span><span class="chip c2">Prix précis</span><span class="chip c3">Claude</span></div></div>
+  <div id="outro" class="abs"><img src="../assets/nexus-logo.svg" alt=""><h1>Bonne utilisation !</h1><div class="sub">Pour revoir cette vidéo : bouton <b style="color:#fff">Quoi de neuf</b> en haut de NEXUS</div></div>
+</div>
+
+<script>
+
+// Animations pilotées par le temps : chaque image est calculée pour un instant précis (render(t))
+const $ = (id) => document.getElementById(id);
+const seen = new Set();
+function A(el, kf, start, dur, easing = 'cubic-bezier(.22,.8,.24,1)', forceFill) {
+  if (typeof el === 'string') el = el.startsWith('.') ? document.querySelector(el) : $(el);
+  const key = el.id + el.className + ':' + Object.keys(kf[0]).sort().join(',');
+  const fill = forceFill || (seen.has(key) ? 'forwards' : 'both');
+  seen.add(key);
+  el.animate(kf, { delay: start, duration: dur, fill, easing }).pause();
+}
+const show = (el, s, d = 500, from = 'translateY(16px)') => A(el, [{ opacity: 0, transform: from }, { opacity: 1, transform: 'none' }], s, d);
+const hide = (el, s, d = 400, to = 'translateY(-10px)') => A(el, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: to }], s, d, 'ease-in');
+const fadeIn = (el, s, d = 400) => A(el, [{ opacity: 0 }, { opacity: 1 }], s, d, 'ease-out');
+const fadeOut = (el, s, d = 400) => A(el, [{ opacity: 1 }, { opacity: 0 }], s, d, 'ease-in');
+const path = [];
+function cur(t, x, y) { path.push([t, x, y]); }
+function click(t) { A('ripple', [{ opacity: .9, transform: 'scale(.3)' }, { opacity: 0, transform: 'scale(1.3)' }], t, 450, 'ease-out', 'forwards'); A('cursor', [{ scale: 1 }, { scale: .82 }, { scale: 1 }], t, 220, 'linear', 'forwards'); }
+// impulsion d'un point à un autre (coordonnées dans #net)
+function travel(id, x0, y0, x1, y1, s, d) {
+  A(id, [{ opacity: 0, transform: 'translate(0,0)' }, { opacity: 1, offset: .1 }, { opacity: 1, offset: .9 }, { opacity: 0, transform: `translate(${x1 - x0}px,${y1 - y0}px)` }], s, d, 'cubic-bezier(.45,0,.55,1)');
+}
+function typeText(el, text, s, perChar = 55) {
+  for (let i = 1; i <= text.length; i++) {
+    const span = document.createElement('span'); span.textContent = text[i - 1]; el.appendChild(span);
+    A(span, [{ opacity: 0 }, { opacity: 1 }], s + i * perChar, 1, 'linear');
+  }
+}
+
+function init() {
+  for (const id of ['win', 'fiche', 'claude', 'mod', 'cursor']) fadeOut(id, 0, 1);
+  for (const id of ['i2', 'pp2', 'a2', 'b2', 'c2', 'parisTyped', 'ficheNote', 'rowM', 'q2', 'a2c']) fadeOut(id, 0, 1);
+  A('bNice', [{ background: 'rgba(0,0,0,0)', color: '#9aa5c1', borderColor: '#1d2642' }, { background: '#f59e0b', color: '#0b0f1e', borderColor: '#f59e0b' }], 0, 1);
+
+  // ── Intro 0 → 4.4 s
+  A('iLogo', [{ opacity: 0, transform: 'scale(.4) rotate(-25deg)' }, { opacity: 1, transform: 'scale(1.06) rotate(0)' }, { opacity: 1, transform: 'scale(1)' }], 200, 1000);
+  show('iVer', 1000, 600);
+  show('.c1', 1500, 450); show('.c2', 1700, 450); show('.c3', 1900, 450);
+  fadeOut('intro', 4000, 600);
+
+  // ── Scène A : choix du secteur (4.4 → 16.5)
+  show('hA', 4600, 700, 'translateX(-30px)');
+  A('win', [{ opacity: 0, transform: 'translateY(30px) scale(.97)' }, { opacity: 1, transform: 'none' }], 4400, 600);
+  fadeIn('cursor', 5600, 300);
+  cur(5600, 1150, 600); cur(7600, 1027, 210);
+  click(8000);
+  A('bNice', [{ background: '#f59e0b', color: '#0b0f1e', borderColor: '#f59e0b' }, { background: 'rgba(0,0,0,0)', color: '#9aa5c1', borderColor: '#1d2642' }], 8100, 200);
+  A('bParis', [{ background: 'rgba(0,0,0,0)', color: '#9aa5c1', borderColor: '#1d2642' }, { background: '#f59e0b', color: '#0b0f1e', borderColor: '#f59e0b' }], 8100, 200);
+  fadeOut('i1', 8200, 250); fadeIn('i2', 8300, 300);
+  const swap = (a, b, t) => { A(a, [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)' }], t, 300, 'ease-in'); A(b, [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], t + 200, 350); };
+  swap('pp1', 'pp2', 8500); swap('a1', 'a2', 8800); swap('b1', 'b2', 9000); swap('c1', 'c2', 9200);
+  cur(8400, 1027, 210); cur(10200, 1300, 520);
+  fadeOut('cursor', 15500, 300);
+  hide('hA', 16000, 500); A('win', [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], 16000, 500, 'ease-in');
+
+  // ── Scène B : fiche (16.5 → 27.5)
+  show('hB', 16700, 700, 'translateX(-30px)');
+  A('fiche', [{ opacity: 0, transform: 'translateY(30px)' }, { opacity: 1, transform: 'none' }], 16600, 600);
+  fadeOut('parisPh', 19800, 150);
+  fadeIn('parisTyped', 19800, 1);
+  typeText($('parisTyped'), '2,50', 19850, 160);
+  A('parisIn', [{ borderColor: '#1d2642' }, { borderColor: '#f59e0b' }], 19700, 300);
+  show('ficheNote', 21300, 500);
+  hide('hB', 27000, 500); A('fiche', [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], 27000, 500, 'ease-in');
+
+  // ── Scène C : Claude (27.5 → 40.5)
+  show('hC', 27700, 700, 'translateX(-30px)');
+  A('claude', [{ opacity: 0, transform: 'translateY(30px) scale(.97)' }, { opacity: 1, transform: 'none' }], 27600, 600);
+  show('qB', 28400, 500);
+  A('tB', [{ opacity: 0, transform: 'translateX(-10px)' }, { opacity: 1, transform: 'none' }], 30000, 400);
+  A('tB', [{ borderColor: 'rgba(255,255,255,.12)' }, { borderColor: 'rgba(245,158,11,.7)' }, { borderColor: 'rgba(255,255,255,.12)' }], 30400, 1200);
+  show('aB', 31700, 600);
+  show('q2', 34300, 500);
+  show('a2c', 35800, 600);
+  hide('hC', 40000, 500); A('claude', [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], 40000, 500, 'ease-in');
+
+  // ── Scène D : réglages (40.5 → 48.5)
+  show('hD', 40700, 700, 'translateX(-30px)');
+  A('mod', [{ opacity: 0, transform: 'translateY(30px) scale(.97)' }, { opacity: 1, transform: 'none' }], 40600, 600);
+  A('rowM', [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], 44000, 500);
+  hide('hD', 48300, 500); A('mod', [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.97)' }], 48300, 500, 'ease-in');
+
+  // ── Outro 48.8 → 54
+  A('outro', [{ opacity: 0 }, { opacity: 1 }], 48800, 700, 'ease-out');
+  show(document.querySelector('#outro h1'), 49200, 600);
+  show(document.querySelector('#outro .sub'), 49600, 600);
+}
+
+const cursorEl = $('cursor'), rippleEl = $('ripple');
+const ease = (x) => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+function cursorAt(t) {
+  if (!path.length) return [-50, -50];
+  if (t <= path[0][0]) return path[0].slice(1);
+  for (let i = 0; i < path.length - 1; i++) {
+    const [t0, x0, y0] = path[i], [t1, x1, y1] = path[i + 1];
+    if (t <= t1) { const k = t1 === t0 ? 1 : ease((t - t0) / (t1 - t0)); return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k]; }
+  }
+  return path[path.length - 1].slice(1);
+}
+window.DURATION = 54000;
+window.render = (t) => {
+  for (const a of document.getAnimations()) a.currentTime = t;
+  const [x, y] = cursorAt(t);
+  cursorEl.style.left = (x - 4) + 'px'; cursorEl.style.top = (y - 2) + 'px';
+  rippleEl.style.left = x + 'px'; rippleEl.style.top = y + 'px';
+};
+document.fonts.ready.then(() => { init(); path.sort((a, b) => a[0] - b[0]); window.render(0); window.READY = true; });
+</script>
+</body>
+</html>

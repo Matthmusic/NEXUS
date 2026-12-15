@@ -3,10 +3,10 @@
 // Les videos sont generees avec scripts/whats-new/ (voir son README).
 export type WhatsNewEntry = { version: string; video: string }
 
+// Seule la video de la version en cours est embarquee (les anciennes alourdiraient l'installateur ;
+// leurs scenes restent dans scripts/whats-new/).
 const ENTRIES: WhatsNewEntry[] = [
-  { version: '0.5.1', video: 'whats-new/0.5.1.webm' },
-  // Meme contenu que la 0.5.1 (proposee a nouveau apres le correctif d'ouverture automatique)
-  { version: '0.5.2', video: 'whats-new/0.5.2.webm' },
+  { version: '0.5.3', video: 'whats-new/0.5.3.webm' },
 ]
 
 export const baseVersion = (v: string) => v.replace(/-.*$/, '')
