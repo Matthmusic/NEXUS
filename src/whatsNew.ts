@@ -5,6 +5,8 @@ export type WhatsNewEntry = { version: string; video: string }
 
 const ENTRIES: WhatsNewEntry[] = [
   { version: '0.5.1', video: 'whats-new/0.5.1.webm' },
+  // Meme contenu que la 0.5.1 (proposee a nouveau apres le correctif d'ouverture automatique)
+  { version: '0.5.2', video: 'whats-new/0.5.2.webm' },
 ]
 
 export const baseVersion = (v: string) => v.replace(/-.*$/, '')
