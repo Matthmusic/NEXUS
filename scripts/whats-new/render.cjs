@@ -23,6 +23,8 @@ const out = path.join(__dirname, '..', '..', 'public', 'whats-new', `${version}.
   const FPS = 30;
   const frames = Math.round((await page.evaluate(() => window.DURATION)) / 1000 * FPS);
   const ff = spawn(FFMPEG, ['-loglevel', 'error', '-y', '-f', 'image2pipe', '-framerate', String(FPS), '-c:v', 'mjpeg', '-i', 'pipe:0',
+    // JPEG = couleurs « pleine plage », que le décodeur VP9 d'Electron refuse : convertir en plage TV
+    '-vf', 'scale=in_range=pc:out_range=tv:out_color_matrix=bt709,format=yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
     '-c:v', 'libvpx-vp9', '-b:v', '2500k', '-crf', '28', '-pix_fmt', 'yuv420p', '-deadline', 'good', '-cpu-used', '3', '-row-mt', '1', out], { stdio: ['pipe', 'inherit', 'inherit'] });
   for (let i = 0; i < frames; i++) {
     await page.evaluate((t) => window.render(t), (i * 1000) / FPS);
@@ -33,5 +35,6 @@ const out = path.join(__dirname, '..', '..', 'public', 'whats-new', `${version}.
   ff.stdin.end();
   await new Promise((r) => ff.on('close', r));
   await browser.close();
+  console.log(`Encodé. Vérifier la lecture dans l'appli : npx electron scripts/whats-new/verifier.cjs ${version}`);
   console.log(`OK : ${frames} images → ${out}`);
 })().catch((e) => { console.error(e); process.exit(1); });
